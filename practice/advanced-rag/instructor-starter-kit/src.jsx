@@ -250,6 +250,109 @@ function AgentPanel() {
   );
 }
 
+// ---- AX 2기 Supabase STEP 10: personal-schema CRUD test (separate endpoints /api/crud/*; RAG above is unchanged) ----
+async function crudCall(method, path = '', body) {
+  try {
+    return await asJson(await fetch(`/api/crud/items${path}`, {
+      method,
+      headers: body ? { 'Content-Type': 'application/json' } : {},
+      body: body ? JSON.stringify(body) : undefined,
+    }));
+  } catch {
+    return { kind: 'network', status: null, ok: false, body: null };
+  }
+}
+
+function crudMessage(label, r) {
+  if (r.kind === 'network') return { ok: false, text: `${label} · 네트워크 오류 (서버에 연결하지 못했습니다)` };
+  if (r.ok) return { ok: true, text: `${label} · HTTP ${r.status} · 성공` };
+  const detail = typeof r.body?.detail === 'string' ? r.body.detail : r.status === 422 ? '입력값을 확인하세요 (1~500자)' : '오류';
+  return { ok: false, text: `${label} · HTTP ${r.status ?? '-'} · ${detail}` };
+}
+
+function CrudPanel() {
+  const [items, setItems] = useState(null);
+  const [content, setContent] = useState('');
+  const [editing, setEditing] = useState(null);
+  const [message, setMessage] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  async function act(label, request, after) {
+    setBusy(true);
+    try {
+      const r = await request();
+      setMessage(crudMessage(label, r));
+      if (r.ok) {
+        await after?.(r);
+        if (Array.isArray(r.body?.items)) {
+          setItems(r.body.items);
+          return;
+        }
+        const list = await crudCall('GET');
+        if (list.ok) setItems(list.body.items);
+        else setMessage(crudMessage(`${label} 후 목록 조회`, list));
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const create = (e) => {
+    e.preventDefault();
+    act('등록 (Create)', () => crudCall('POST', '', { content }), () => setContent(''));
+  };
+  const save = (e) => {
+    e.preventDefault();
+    act(`수정 (Update) id=${editing.id}`, () => crudCall('PUT', `/${editing.id}`, { content: editing.content }), () => setEditing(null));
+  };
+
+  return (
+    <section id="crud" style={{ marginTop: 32, borderTop: '1px solid #ddd', paddingTop: 16 }}>
+      <h2>Supabase CRUD 테스트 (개인 Schema)</h2>
+      <p>개인 DB 계정으로 본인 Schema의 crud_test 테이블만 다룹니다. 개인정보나 실제 기업 데이터는 입력하지 마세요.</p>
+      <form onSubmit={create}>
+        <input id="crud-input" required maxLength={500} placeholder="등록할 텍스트" value={content}
+               onChange={(e) => setContent(e.target.value)} style={{ width: '60%' }} />{' '}
+        <button id="crud-create" disabled={busy || !content.trim()}>등록</button>{' '}
+        <button id="crud-refresh" type="button" disabled={busy} onClick={() => act('조회 (Read)', () => crudCall('GET'))}>목록 조회</button>
+      </form>
+      {message && (
+        <p id="crud-status" role="status" data-ok={message.ok ? 'true' : 'false'}
+           style={{ fontWeight: 600, color: message.ok ? '#14532d' : '#991b1b' }}>{message.text}</p>
+      )}
+      {items !== null && (items.length === 0 ? (
+        <p id="crud-empty">등록된 데이터가 없습니다.</p>
+      ) : (
+        <ul id="crud-list" style={{ paddingLeft: '1.25rem' }}>
+          {items.map((item) => (
+            <li key={item.id} data-id={item.id} style={{ margin: '0.25rem 0' }}>
+              {editing?.id === item.id ? (
+                <form onSubmit={save} style={{ display: 'inline' }}>
+                  <input className="crud-edit-input" required maxLength={500} value={editing.content}
+                         onChange={(e) => setEditing({ ...editing, content: e.target.value })} />{' '}
+                  <button className="crud-save" disabled={busy || !editing.content.trim()}>저장</button>{' '}
+                  <button type="button" disabled={busy} onClick={() => setEditing(null)}>취소</button>
+                </form>
+              ) : (
+                <>
+                  <strong>#{item.id}</strong> {item.content}{' '}
+                  <span style={{ fontSize: 12, color: '#475569' }}>
+                    {item.created_at ? new Date(item.created_at).toLocaleString('ko-KR') : ''}
+                  </span>{' '}
+                  <button type="button" className="crud-edit" disabled={busy}
+                          onClick={() => setEditing({ id: item.id, content: item.content })}>수정</button>{' '}
+                  <button type="button" className="crud-delete" disabled={busy}
+                          onClick={() => act(`삭제 (Delete) id=${item.id}`, () => crudCall('DELETE', `/${item.id}`))}>삭제</button>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      ))}
+    </section>
+  );
+}
+
 function App() {
   const [question, setQuestion] = useState('');
   const [live, setLive] = useState(false);
@@ -320,6 +423,7 @@ function App() {
       )}
       <AgentPanel />
       <DocumentRegistration />
+      <CrudPanel />
     </main>
   );
 }

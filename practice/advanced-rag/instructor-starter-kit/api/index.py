@@ -305,6 +305,11 @@ except Exception as _exc:  # noqa: BLE001
                                  "use local processing (LOCAL_REQUIRED)")
 app.include_router(documents_router)
 
+# AX 2기 Supabase STEP 10: personal-schema CRUD test (separate paths /api/crud/*, off unless CRUD_DB_ENABLED=1).
+# api.crud imports psycopg only inside a request, so loading it cannot break the routes above.
+from api.crud import router as crud_router
+app.include_router(crud_router)
+
 # Gate D: integrated agent API and MCP endpoint (separate paths; /api/query above is unchanged). Imported defensively
 # like the registration router: if the agent modules cannot load, the rest of the API keeps working.
 class _MCPPath:

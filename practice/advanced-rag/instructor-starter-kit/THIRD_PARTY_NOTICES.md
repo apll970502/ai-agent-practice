@@ -17,6 +17,13 @@ installed environment you distribute (for example a pre-built virtual environmen
   fast_float, simdutf and dragonbox. The authoritative list is the wheel's `BUILD_LICENSES/` directory.
 - Portions of this software are copyright © The FreeType Project (www.freetype.org). All rights reserved.
 
+## psycopg 3.3.9 / psycopg-binary 3.3.9 (personal-schema CRUD test, `api/crud.py`)
+
+- psycopg and psycopg-binary: LGPL-3.0-only. Used unmodified as installed packages.
+  https://github.com/psycopg/psycopg
+- psycopg-binary bundles libpq (PostgreSQL License) and OpenSSL (Apache-2.0). The authoritative texts are in
+  each wheel's `dist-info/licenses/` directory.
+
 ## Adobe CMap Resources (Adobe-Korea1-2 mapping)
 
 The synthetic PDF fixture includes CID-to-Unicode mappings for a small set of characters. Source: https://github.com/adobe-type-tools/cmap-resources
