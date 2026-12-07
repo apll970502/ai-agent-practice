@@ -1,16 +1,18 @@
 """Personal-schema CRUD test API (AX 2기 Supabase STEP 10). Separate paths /api/crud/*; /api/query is unchanged.
 
-Off unless CRUD_DB_ENABLED=1. It connects with the student's own DB account through the Supabase pooler (never the
-service role key or the shared admin account) and only touches <CRUD_DB_SCHEMA>.crud_test. Configuration is read at
-request time; the password is never logged or returned.
+Off unless CRUD_ENABLED=1. It connects with the student's own DB account through the Supabase pooler (never the
+service role key or the shared admin account) and only touches <DB_SCHEMA>.crud_test. Configuration is read from the
+environment at request time (variable names from the instructor's STEP 03-2 .env); the password is never logged or
+returned. Locally: python -m uvicorn api.index:app --host 127.0.0.1 --port 8000 --env-file .env
 
-  CRUD_DB_ENABLED   "1" to enable (anything else answers 503)
-  CRUD_DB_SCHEMA    personal schema, e.g. ax2_myid
-  CRUD_DB_USER      pooler user <schema>_user.<project-ref>; an account that does not match the schema is refused
-  CRUD_DB_PASSWORD  personal DB password
-  CRUD_DB_HOST      pooler host
-  CRUD_DB_PORT      default 5432
-  CRUD_DB_NAME      default postgres
+  CRUD_ENABLED  "1" to enable (anything else answers 503)
+  DB_SCHEMA     personal schema, e.g. ax2_myid
+  DB_USER       pooler user <schema>_user.<project-ref>; an account that does not match the schema is refused
+  DB_PASSWORD   personal DB password
+  DB_HOST       pooler host
+  DB_PORT       default 5432
+  DB_NAME       default postgres
+  DB_SSLMODE    default require; only require / verify-ca / verify-full are accepted
 """
 import logging
 import os
@@ -27,6 +29,7 @@ router = APIRouter(prefix="/api/crud")
 TABLE = "crud_test"
 LIST_LIMIT = 50
 SCHEMA_PATTERN = re.compile(r"ax2_[a-z0-9_]{1,50}")
+SSL_MODES = ("require", "verify-ca", "verify-full")
 CONNECT_TIMEOUT_S = 10
 
 
@@ -50,19 +53,21 @@ class Store(Protocol):
 
 def settings() -> dict:
     """Validated connection settings. Fails closed (503) before any connection attempt."""
-    if os.getenv("CRUD_DB_ENABLED") != "1":
-        raise HTTPException(503, "CRUD DB disabled (set CRUD_DB_ENABLED=1 with the personal DB account)")
-    schema = (os.getenv("CRUD_DB_SCHEMA") or "").strip()
-    user = (os.getenv("CRUD_DB_USER") or "").strip()
-    host = (os.getenv("CRUD_DB_HOST") or "").strip()
-    password = os.getenv("CRUD_DB_PASSWORD") or ""
-    port = (os.getenv("CRUD_DB_PORT") or "5432").strip()
-    if not SCHEMA_PATTERN.fullmatch(schema) or not host or not password or not port.isdigit():
+    if os.getenv("CRUD_ENABLED") != "1":
+        raise HTTPException(503, "CRUD DB disabled (set CRUD_ENABLED=1 with the personal DB account)")
+    schema = (os.getenv("DB_SCHEMA") or "").strip()
+    user = (os.getenv("DB_USER") or "").strip()
+    host = (os.getenv("DB_HOST") or "").strip()
+    password = os.getenv("DB_PASSWORD") or ""
+    port = (os.getenv("DB_PORT") or "5432").strip()
+    sslmode = (os.getenv("DB_SSLMODE") or "require").strip()
+    if (not SCHEMA_PATTERN.fullmatch(schema) or not host or not password or not port.isdigit()
+            or sslmode not in SSL_MODES):
         raise HTTPException(503, "CRUD DB not configured")
     if user.split(".", 1)[0] != f"{schema}_user":
-        raise HTTPException(503, "CRUD DB user must be the personal account of CRUD_DB_SCHEMA")
+        raise HTTPException(503, "CRUD DB user must be the personal account of DB_SCHEMA")
     return {"schema": schema, "user": user, "password": password, "host": host, "port": int(port),
-            "dbname": (os.getenv("CRUD_DB_NAME") or "postgres").strip()}
+            "dbname": (os.getenv("DB_NAME") or "postgres").strip(), "sslmode": sslmode}
 
 
 def _item(row) -> dict:
@@ -81,7 +86,7 @@ class PgStore:
         from psycopg import sql
         query = sql.SQL(statement).format(table=sql.Identifier(self.cfg["schema"], TABLE))
         with psycopg.connect(host=self.cfg["host"], port=self.cfg["port"], dbname=self.cfg["dbname"],
-                             user=self.cfg["user"], password=self.cfg["password"], sslmode="require",
+                             user=self.cfg["user"], password=self.cfg["password"], sslmode=self.cfg["sslmode"],
                              connect_timeout=CONNECT_TIMEOUT_S) as conn:
             with conn.cursor() as cur:
                 cur.execute(query, params)
@@ -121,7 +126,7 @@ ItemId = Annotated[int, Path(gt=0, le=2**63 - 1)]
 @router.get("/health")
 def crud_health():
     """Configuration status only: never connects to the DB and never returns the account or password."""
-    if os.getenv("CRUD_DB_ENABLED") != "1":
+    if os.getenv("CRUD_ENABLED") != "1":
         return {"status": "ok", "enabled": False, "configured": False, "table": TABLE}
     try:
         cfg = settings()

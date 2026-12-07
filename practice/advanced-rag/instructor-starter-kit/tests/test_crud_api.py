@@ -12,11 +12,11 @@ from api.index import app
 
 client = TestClient(app)
 CONFIG = {
-    "CRUD_DB_ENABLED": "1",
-    "CRUD_DB_SCHEMA": "ax2_tester",
-    "CRUD_DB_USER": "ax2_tester_user.projectref",
-    "CRUD_DB_PASSWORD": "pw-should-never-leak",
-    "CRUD_DB_HOST": "pooler.example.invalid",
+    "CRUD_ENABLED": "1",
+    "DB_SCHEMA": "ax2_tester",
+    "DB_USER": "ax2_tester_user.projectref",
+    "DB_PASSWORD": "pw-should-never-leak",
+    "DB_HOST": "pooler.example.invalid",
 }
 
 
@@ -60,7 +60,7 @@ def store():
 
 @pytest.fixture
 def no_crud_env(monkeypatch):
-    for key in [*CONFIG, "CRUD_DB_PORT", "CRUD_DB_NAME"]:
+    for key in [*CONFIG, "DB_PORT", "DB_NAME", "DB_SSLMODE"]:
         monkeypatch.delenv(key, raising=False)
 
 
@@ -71,11 +71,12 @@ def test_disabled_by_default(no_crud_env):
 
 
 @pytest.mark.parametrize("override", [
-    {"CRUD_DB_PASSWORD": ""},
-    {"CRUD_DB_HOST": ""},
-    {"CRUD_DB_SCHEMA": "public"},
-    {"CRUD_DB_SCHEMA": "ax2_x; drop table y"},
-    {"CRUD_DB_PORT": "abc"},
+    {"DB_PASSWORD": ""},
+    {"DB_HOST": ""},
+    {"DB_SCHEMA": "public"},
+    {"DB_SCHEMA": "ax2_x; drop table y"},
+    {"DB_PORT": "abc"},
+    {"DB_SSLMODE": "disable"},
 ])
 def test_incomplete_config_fails_closed(no_crud_env, monkeypatch, override):
     for key, value in {**CONFIG, **override}.items():
@@ -88,7 +89,7 @@ def test_incomplete_config_fails_closed(no_crud_env, monkeypatch, override):
 
 @pytest.mark.parametrize("user", ["postgres.projectref", "ax2_other_user.projectref", "ax2_tester.projectref"])
 def test_account_must_match_schema(no_crud_env, monkeypatch, user):
-    for key, value in {**CONFIG, "CRUD_DB_USER": user}.items():
+    for key, value in {**CONFIG, "DB_USER": user}.items():
         monkeypatch.setenv(key, value)
     r = client.get("/api/crud/items")
     assert r.status_code == 503
@@ -108,7 +109,7 @@ def test_health_reports_config_without_connecting(no_crud_env, monkeypatch):
     assert on.json() == {"status": "ok", "enabled": True, "configured": True, "schema": "ax2_tester", "table": "crud_test"}
     assert "pw-should-never-leak" not in on.text and "ax2_tester_user" not in on.text
 
-    monkeypatch.setenv("CRUD_DB_PASSWORD", "")
+    monkeypatch.setenv("DB_PASSWORD", "")
     bad = client.get("/api/crud/health").json()
     assert bad["enabled"] is True and bad["configured"] is False and "reason" in bad
     assert connects == []
