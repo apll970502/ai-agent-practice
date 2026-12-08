@@ -62,6 +62,42 @@
 - 검색 후보가 표시되어도 답변이 그 근거를 실제로 인용했는지는 별도로 검증해야 한다.
 - Windows PowerShell 5.1에서 강의안의 `$OutputEncoding = [System.Text.Encoding]::UTF8`은 `python -`로 넘기는 코드 앞에 BOM을 붙여 `SyntaxError: U+FEFF`를 낸다. `New-Object System.Text.UTF8Encoding $false`로 바꾸면 해결된다.
 
+### 선택 심화 16.5 — PDF 전처리와 데이터 품질 비교 (12/8)
+
+가상 표(품목 Harness, 필요 수량 10, 실제 수량 8)를 두 방식으로 표현했다.
+
+| 비교 항목 | 일반 텍스트 `Harness 10 8` | 구조 보존 후보 `품목=Harness; 필요 수량=10; 실제 수량=8` |
+|---|---|---|
+| 페이지 출처 보존 | 별도 메타데이터 필요 (본문에는 없음) | 별도 메타데이터 필요 (본문에는 없음) |
+| 행/열 의미 보존 | 숫자 두 개 중 어느 것이 '실제 수량'인지 알 수 없음 | 열 이름이 값 옆에 남아 '실제 수량은?'에 8로 답할 근거가 됨 |
+| 단위/수량 혼동 | 10과 8이 뒤바뀌어도 구분 불가 | 라벨 덕분에 혼동 위험 낮음 (단, 단위 '개'는 원문 확인 필요) |
+| 추출 시간/추가 비용 | NOT_RUN (설명용 문자열) | NOT_RUN (설명용 문자열, 표 파서·OCR 미구현) |
+
+선택 E — 공식 PDF(웹용, SHA256 `d0b34baa…`) 3페이지 추출 시간, 3회 중 최솟값:
+
+| 파서 | 페이지별 글자 수 | 합계 | 한글 비율 | 추출 시간 |
+|---|---|---|---|---|
+| pypdf | 381 / 513 / 707 | 1,601 | 0.03 (한글 매핑 깨짐) | 110ms |
+| pypdfium2 | 394 / 505 / 710 | 1,609 | 0.62 (한글 정상) | 11ms |
+
+- 글자 수는 비슷하지만 pypdf는 한글이 거의 남지 않아 검색 근거로 쓸 수 없다. 글자 수만으로 품질을 판정하면 안 된다.
+- 인쇄용 PDF는 이 PC에서 찾지 못해 이번 측정은 NOT_RUN. 표 PDF(B)·스캔 PDF(C)는 승인 샘플 미제공으로 NOT_RUN. 외부 OCR은 사용하지 않았다.
+
+### 16.6 종료 체크 (12/8 기준)
+
+| 검증 항목 | 실제 결과 / 증거 | 상태 |
+|---|---|---|
+| pytest | `day1-ui` (a0e5ab6) `pytest -q tests` 350 passed, 실패 0 | PASS |
+| API health / MOCK 2경로 | 로컬·Vercel MOCK 계약 M01~M04 일치 | PASS |
+| 문서 권리·품질·해시 | 공식 PDF 2개 SHA256 기록, 파서 비교, 품질 Gate | PASS |
+| 청킹 예제 및 Supabase 실제 SQL | 청킹 overlap 설명, STEP 08 합성 벡터 id 1/2·1536·거리 0/1 | PASS |
+| 실제 적재·검색·생성 (핵심) | OpenAI 키·서버 설정·`public.poc_chunks` 미제공 | HOLD |
+| 개인 React / 빌드 | 근거 후보 목록 직접 구현, `npm run build` 성공, 계약 보존 | PASS |
+| LangSmith 자동 Trace | LangSmith 키·프로젝트 미제공 | HOLD |
+| 개인 PR / PORTFOLIO.md | 개인 Fork PR #1 (`day1-ui` → 본인 main), 본 문서 | PASS |
+| 기준선 평가 (개발셋) | LIVE 미실행 — Fixture 5/5와 합산하지 않음 | HOLD |
+| Vercel 배포 | https://ax2-apll970502-rag.vercel.app health `ok` (12/8 재확인) | PASS |
+
 ### 테스트/빌드 결과
 
 - `python -m pytest -q` → 350 passed (기존 참고값 342보다 테스트가 늘어남)
