@@ -15,7 +15,7 @@
 |---|---|---|
 | React / Vercel · FastAPI | 기존 `/api/query` MOCK 계약 확인, 개인 UI에 검색 후보 근거 목록 추가 | PASS |
 | 로컬 PDF | 공식 PDF 2개(안전대 ABC OPS 웹용·인쇄용) 해시 기록, 파서 비교, 적재 Dry-run | PASS |
-| Supabase / pgvector | 공용 프로젝트에 개인 Schema·DB 계정 생성과 권한 확인, STEP 08 접속·확장 확인 | Schema PASS / 벡터 HOLD (vector 확장 미설치) |
+| Supabase / pgvector | 공용 프로젝트에 개인 Schema·DB 계정 생성과 권한 확인, STEP 08 접속·확장 확인 | Schema PASS / 합성 벡터 PASS (12/8, vector 0.8.2) |
 | LLM API · LangSmith | 실제 적재·LIVE 질의·Trace | HOLD (LIVE 키·전송 범위 안내 대기) |
 | GitHub / Vercel | 개인 Fork 동기화, `day1-ui` 브랜치, Vercel 프로젝트 배포와 health·MOCK 확인 | PASS |
 
@@ -53,7 +53,7 @@
 | Fixture (9-C) | 자동 평가 5/5, 단위 테스트 7/7, 모델 API 호출 0회 (실제 RAG 점수와 합산하지 않음) |
 | Supabase 개인 Schema | `ax2_apll970502` 생성, 개인 계정 USAGE·CREATE true, 슈퍼유저·역할 생성 권한 없음 |
 | STEP 08 접속·확장 확인 | 공용 프로젝트 `ax2_rag_advanced`: database `postgres`, SQL Editor 사용자 `postgres`, `vector_version` NULL (설치 가능 0.8.2, 미설치), `public.poc_chunks` 없음 |
-| STEP 08 합성 벡터 CTE | HOLD — vector 확장이 없어 실행 불가. 공용 프로젝트 확장 활성화는 강사 승인 사항이라 직접 설치하지 않음 |
+| STEP 08 합성 벡터 CTE | PASS (12/8) — 강사가 vector 0.8.2를 `extensions` 스키마에 활성화한 뒤 SQL Editor에서 실행: id 1/2, 차원 1536/1536, 거리 0/1. 쓰기 없음. 개인 DB 계정은 `extensions` 스키마 USAGE 권한이 없어 직접 접속으로는 `vector` 타입을 찾지 못함(42704/42501) — 권한 변경은 하지 않음 |
 | 실제 적재·LIVE·LangSmith·개발셋 기준선 | HOLD — LIVE 모드와 비밀키 사용은 강사 보안 검토 후 별도 안내 예정 |
 
 한계와 주의점:
@@ -75,7 +75,7 @@
 
 ### 다음 Chapter에서 개선할 점
 
-- vector 확장 활성화 안내 후 STEP 08 합성 벡터 CTE를 실행하고 id 1/2, 차원 1536/1536, 거리 0/1을 기록한다.
+- 개인 DB 계정으로 벡터 검색을 하려면 `extensions` 스키마 USAGE 권한이 필요하다 — 튜터 안내를 받는다.
 - LIVE 승인 후 실제 PDF 적재 → Top-4 검색 → 답변까지 실행하고, 개발셋 기준선(Hit@4, 근거 커버리지, 보류 적절성)을 기록한다.
 - 근거 목록을 문서 버전·페이지 범위까지 표시하고, 원본 PDF 해당 페이지 열기로 발전시킨다.
 - CH02에서 모델 호출과 질문/출력 계약을 LangChain Model·PromptTemplate·LCEL·구조화 출력으로 분리한다.
