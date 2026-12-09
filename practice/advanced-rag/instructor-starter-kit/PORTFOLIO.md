@@ -29,7 +29,7 @@
 | React / Vercel · FastAPI | 기존 `/api/query` MOCK 계약 확인, 개인 UI에 검색 후보 근거 목록 추가 | PASS |
 | 로컬 PDF | 공식 PDF 2개(안전대 ABC OPS 웹용·인쇄용) 해시 기록, 파서 비교, 적재 Dry-run | PASS |
 | Supabase / pgvector | 공용 프로젝트에 개인 Schema·DB 계정 생성과 권한 확인, STEP 08 접속·확장 확인 | Schema PASS / 합성 벡터 PASS (12/8, vector 0.8.2) |
-| LLM API · LangSmith | 실제 적재·LIVE 질의·Trace | HOLD (LIVE 키·전송 범위 안내 대기) |
+| LLM API · LangSmith | 실제 적재(3청크)·LIVE 질의 4건 (`gpt-6-luna`) / Trace | LIVE PASS (12/9) / LangSmith HOLD (계정 미가입) |
 | GitHub / Vercel | 개인 Fork 동기화, `day1-ui` 브랜치, Vercel 프로젝트 배포와 health·MOCK 확인 | PASS |
 
 ### 직접 수정한 기능 및 파일
@@ -49,8 +49,8 @@
 |---|---|
 | 실습 문서 | KOSHA 「올바른 안전대 사용을 위한 ABC OPS」 웹용 1,001,321 bytes / 인쇄용 2,476,854 bytes, 각 3페이지 (공공누리 제4유형, 로컬 보관만 하고 저장소에는 올리지 않음) |
 | SHA256 | 웹용 `d0b34baa035331385acc5dd6929ce5e0ec5a227505ade3c69f2a37f84b6bd83b` / 인쇄용 `73d5b3b77192773c09a8fa95729e5181389b50f0030c840853df17d8dcad2820` |
-| 임베딩 모델 | text-embedding-3-small (1536차원, 코드 고정) — 실제 호출 NOT_RUN |
-| 채팅 모델 | 강사 공지 대기 — NOT_RUN |
+| 임베딩 모델 | text-embedding-3-small (1536차원, 코드 고정) — 12/9 실제 적재·질문에서 호출 |
+| 채팅 모델 | `gpt-6-luna` (강사 공지 모델, CHAT_MAX_TOKENS 800) |
 | Top-K | 4 (legacy `poc_match_chunks`) |
 | 청킹 | 페이지별 최대 1,000자, 시작 간격 800자 (명목 overlap 200자) |
 
@@ -67,7 +67,7 @@
 | Supabase 개인 Schema | `ax2_apll970502` 생성, 개인 계정 USAGE·CREATE true, 슈퍼유저·역할 생성 권한 없음 |
 | STEP 08 접속·확장 확인 | 공용 프로젝트 `ax2_rag_advanced`: database `postgres`, SQL Editor 사용자 `postgres`, `vector_version` NULL (설치 가능 0.8.2, 미설치), `public.poc_chunks` 없음 |
 | STEP 08 합성 벡터 CTE | PASS (12/8) — 강사가 vector 0.8.2를 `extensions` 스키마에 활성화한 뒤 SQL Editor에서 실행: id 1/2, 차원 1536/1536, 거리 0/1. 쓰기 없음. 개인 DB 계정은 `extensions` 스키마 USAGE 권한이 없어 직접 접속으로는 `vector` 타입을 찾지 못함(42704/42501) — 권한 변경은 하지 않음 |
-| 실제 적재·LIVE·LangSmith·개발셋 기준선 | HOLD — LIVE 모드와 비밀키 사용은 강사 보안 검토 후 별도 안내 예정 |
+| 실제 적재·LIVE (9-B) | PASS (12/9) — 아래 "9-B 실제 문서 RAG 기준선" 참고. LangSmith Trace·강사 개발셋 30문항은 HOLD |
 
 한계와 주의점:
 
@@ -143,9 +143,38 @@
 | PDF 사용·업로드 승인 | HOLD (재배포·외부 저장 승인 미확인) |
 | document_id 및 SHA256 | 웹용 `d0b34baa…6bd83b` 기록, document_id 미정 |
 | Storage 버킷/경로 | NOT_RUN (공용 프로젝트, 버킷 생성 권한·승인 없음) |
-| 청크 페이지 매핑 | NOT_RUN (`poc_chunks` 없음, 003 미적용) |
+| 청크 페이지 매핑 | NOT_RUN (개인 스키마 `poc_chunks`는 12/9 생성, 003 page_start/page_end 미적용) |
 | 원본 PDF 접근·페이지 이동 | NOT_RUN (미구현) |
 | 비인가 접근 차단 | NOT_RUN (미구현) |
+
+### 9-B 실제 문서 RAG 기준선 (12/9)
+
+**공용 프로젝트용 보완:** 원본 `ingest.py`와 `/api/query` 검색은 Supabase service role 키로 `public.poc_chunks`를 씁니다. 공지상 service role 키는 등록·공유 금지이고 public에 실습 테이블을 만들지 않으므로, `SUPABASE_URL`이 비어 있고 `DB_*`가 설정되면 **본인 DB 계정(psycopg)으로 본인 스키마**의 `poc_chunks` / `poc_match_chunks`만 쓰도록 `scripts/personal_db.py`를 추가했다(legacy 경로만 지원). 기존 테스트 350개 통과.
+
+| 실행 정보 | 값 |
+|---|---|
+| 코드 | `day1-ui` `1795be0` + personal_db 보완(작업 트리) |
+| 문서 | `안전대_웹용.pdf` SHA256 `d0b34baa…6bd83b`, 3쪽 |
+| DB | `ax2_apll970502.poc_chunks` (8-4에서 생성, RLS on, 공개 권한 회수) |
+| 모드 / 채팅 / 임베딩 / Top-K | LIVE / `gpt-6-luna` / text-embedding-3-small / 4 |
+| 서버 설정 | `LIVE_ENABLED=1`, `RAG_DATA_MODE=legacy`, `RETRIEVAL_RPC=poc_match_chunks`, `LIVE_MAX_REQUESTS=10`, `CHAT_MAX_TOKENS=800`, `LANGSMITH_TRACING=false` |
+| 요청 한도 / 실제 호출 | 적재: 임베딩 1회, DB 쓰기 1회 / 질문: LIVE 4회 (임베딩 4, LLM 4) |
+| LangSmith | HOLD (계정 미가입) |
+
+**적재 (`--approved --parser auto --expect-chunks 3`):** pypdf FAIL → pypdfium2 PASS, `Loaded 3 chunks`, 종료 코드 0.
+STEP 08 확인: count 3, `안전대_웹용.pdf` 1~3쪽, 벡터 차원 1536, 첫 청크 기준 자기 자신 거리 0 → 2쪽 0.298 → 3쪽 0.362.
+
+| 질문 | route | 검색 후보 (쪽, 유사도) | 답변 요약 | 원문 대조 | 보류 | 지연 / 토큰(in/out) |
+|---|---|---|---|---|---|---|
+| 안전대 착용 전 점검사항은 무엇인가요? | prevention | 3 (0.551), 1 (0.446), 2 (0.444) | 벨트·재봉사, 죔줄 마모, 훅 스프링·D링, 연결 상태, 제조사 설명서 | 3쪽 "일상 점검 사항"과 일치 | 해당 없음 | 11.4s / 1381·410 |
+| 연결장치는 몇 톤을 지탱해야 하나요? | prevention | 1 (0.400), 2 (0.388), 3 (0.241) | 약 2.2톤 | 2쪽 일치 | 해당 없음 | 8.0s / 1388·95 |
+| 고정점과 연결장치 기준을 함께 (복합) | regulation | 2 (0.596), 1 (0.576), 3 (0.478) | 1인당 약 2.2톤, D링 위치보다 높게 설치, 연결장치 2.2톤, 등 부위 D링 | 1·2쪽 일치, 2021 교육자료라 현행 법령 확정 불가라고 밝힘 | 해당 없음 | 8.2s / 1383·732 |
+| 오늘 서울 날씨는? (무관) | prevention | 3 (0.098), 1 (0.075), 2 (0.037) | 자료에 없어 보류 | — | 적절 | 6.4s / 1376·223 |
+
+- 4문항 모두 HTTP 200, `finish_reason=stop`. 답변의 수치·문장은 원문 페이지와 대조해 확인했다(사람 검토).
+- 무관한 질문에도 Top-4는 항상 후보를 돌려준다(유사도 0.04~0.10). 보류는 검색이 아니라 생성 단계가 판단했다. 유사도 하한(threshold)은 후속 개선 과제.
+- 문서가 1개(3청크)뿐이라 Top-4가 사실상 전체 문서다. Hit@4 같은 검색 지표는 강사 개발셋·공통 문서 20개가 준비되면 측정한다.
+- 실행 후 LIVE와 tracing을 끄고 MOCK 서버로 복구: health ok, 토큰 없는 LIVE 403, MOCK `sources=[]`.
 
 ### 16.6 종료 체크 (12/8 기준)
 
@@ -155,11 +184,11 @@
 | API health / MOCK 2경로 | 로컬·Vercel MOCK 계약 M01~M04 일치 | PASS |
 | 문서 권리·품질·해시 | 공식 PDF 2개 SHA256 기록, 파서 비교, 품질 Gate | PASS |
 | 청킹 예제 및 Supabase 실제 SQL | 청킹 overlap 설명, STEP 08 합성 벡터 id 1/2·1536·거리 0/1 | PASS |
-| 실제 적재·검색·생성 (핵심) | OpenAI 키·서버 설정·`public.poc_chunks` 미제공 | HOLD |
+| 실제 적재·검색·생성 (핵심) | 개인 스키마에 3청크 적재, LIVE 4문항 HTTP 200, 원문 페이지 대조 일치 | PASS (12/9) |
 | 개인 React / 빌드 | 근거 후보 목록 직접 구현, `npm run build` 성공, 계약 보존 | PASS |
-| LangSmith 자동 Trace | LangSmith 키·프로젝트 미제공 | HOLD |
+| LangSmith 자동 Trace | LangSmith 계정 미가입 — `LANGSMITH_TRACING=false`로 LIVE 실행 | HOLD |
 | 개인 PR / PORTFOLIO.md | 개인 Fork PR #1 (`day1-ui` → 본인 main), 본 문서 | PASS |
-| 기준선 평가 (개발셋) | LIVE 미실행 — Fixture 5/5와 합산하지 않음 | HOLD |
+| 기준선 평가 (개발셋) | 직접 만든 개발 질문 4건 기록(아래). 강사 개발셋 30문항 미제공 — Fixture 5/5와 합산하지 않음 | 부분 PASS / 강사 셋 HOLD |
 | Vercel 배포 | https://ax2-apll970502-rag.vercel.app health `ok` (12/8 재확인) | PASS |
 
 ### 이해도 확인 (16.6)
