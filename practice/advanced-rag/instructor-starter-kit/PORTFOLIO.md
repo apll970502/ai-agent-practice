@@ -134,6 +134,7 @@
 | SYN-ABSTAIN-01 | fixture-answer | fixture-v1 | PASS (근거 부족 보류) | 75 | HOLD |
 | SYN-EVAL-5 | fixture-evaluate | fixture-v1, n=5 | PASS (5/5) | 83 | HOLD |
 
+- 12/9 오후 LangSmith 가입 뒤 `AR_LANGSMITH_APPROVED=1`로 같은 5단계를 다시 실행해 요약 Run 5건을 등록했다(합성 case ID·단계명·통과 여부·ms만 전송). 측정 ms 106/96/98/99, Run ID는 LangSmith 프로젝트 `ax2_apll970502-chapter01`에서 대조(비공개 보관). 요약 Run은 자동 중첩 trace나 LLM 토큰 측정이 아니다.
 - 측정 ms는 `fixture_rag.py` 프로세스 실행 전체 시간(파이썬 시작 포함)이다. LLM 토큰이나 실제 RAG 지연이 아니다. 이전 강의 기록이 없어 개선·악화 비교는 미측정.
 
 **④ PDF 출처 추적 / Supabase Storage·003 마이그레이션 — NOT_RUN**
@@ -185,6 +186,10 @@ STEP 08 확인: count 3, `안전대_웹용.pdf` 1~3쪽, 벡터 차원 1536, 첫 
 
 - 분기 노드는 `prevention`만 실행됐고 `regulation`은 실행되지 않았다. route 결과가 그래프에 그대로 반영된다.
 - Trace ID는 비공개 증거로 LangSmith 프로젝트에만 보관한다. 실행 후 tracing을 다시 끄고 MOCK으로 복구했다.
+
+### 공통 문서 20종 준비 상태 (corpus_acquisition.md, 12/9)
+
+`C:	empdvanced-rag-corpus`(Git 밖)에 D18(올바른 안전대 사용을 위한 ABC OPS 웹용 = STEP 04 웹용 파일 복사)과 매니페스트의 공식 링크(KOSHA·고용노동부)에서 받은 17종을 두고 `verify_corpus.py`를 실행: **PASS 18/20, MISSING 2 (D04·D16)**. D04·D16은 국토교통부(molit.go.kr) 링크인데 이 PC에서 스크립트로 접속이 안 돼(ConnectTimeout) 브라우저 수동 다운로드가 필요하다. 받은 18종은 모두 해시·크기·페이지가 매니페스트와 일치했다. 다운로드·검증은 API 호출·DB 쓰기 없음. D18은 9-B에서 이미 `안전대_웹용.pdf` 이름으로 3청크 적재했으므로(source 파일명 ↔ 매니페스트 D18) 재적재하지 않았다. 나머지 문서는 적재하지 않았다(20종 일괄 유료 적재 금지). 부분 결과로만 기록하며, 공통 기준선(20종·개발셋 30문항)은 아직 확정하지 않았다.
 
 ### 16.6 종료 체크 (12/8 기준)
 
