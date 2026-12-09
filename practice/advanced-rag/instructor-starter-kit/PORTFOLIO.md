@@ -81,7 +81,58 @@
 | pypdfium2 | 394 / 505 / 710 | 1,609 | 0.62 (한글 정상) | 11ms |
 
 - 글자 수는 비슷하지만 pypdf는 한글이 거의 남지 않아 검색 근거로 쓸 수 없다. 글자 수만으로 품질을 판정하면 안 된다.
-- 인쇄용 PDF는 이 PC에서 찾지 못해 이번 측정은 NOT_RUN. 표 PDF(B)·스캔 PDF(C)는 승인 샘플 미제공으로 NOT_RUN. 외부 OCR은 사용하지 않았다.
+- 12/9 재측정(STEP 06 진단 코드): 웹용(SHA-256 `d0b34baa…6bd83b`)과 인쇄용(`73d5b3b7…dcad2820`) 모두 pypdf 381/512/707, pypdfium2 394/505/710으로 동일. 표 PDF(B)·스캔 PDF(C)는 승인 샘플 미제공으로 NOT_RUN. 외부 OCR은 사용하지 않았다.
+
+### 부록 — 선택 심화 (12/9)
+
+**① Agent 추상화 계층 — 현재 코드 책임 매핑 (`api/index.py`, `src.jsx`)**
+
+| 계층 | 현재 코드 위치 | 역할 |
+|---|---|---|
+| LLM / Tool API | `specialist` 안 `ChatOpenAI` (224줄), `retrieve` 안 `OpenAIEmbeddings` (175줄) | 모델 호출, 질문 임베딩 |
+| 검색 (Tool) | `retrieve` → Supabase `db.rpc(retrieval_rpc())` (163~195줄) | pgvector Top-K 후보 |
+| LangGraph 상태/흐름 | `StateGraph` 구성과 `add_conditional_edges` (243~253줄) | route → retrieve → specialist 고정 순서 |
+| 분기 규칙 | `route` / `is_regulation` (104, 160줄) | 법·규정·기준 키워드로 regulation/prevention |
+| Harness 정책 | `/api/query`의 LIVE 토큰·`LIVE_ENABLED` 검사(403), `LIVE_MAX_REQUESTS`(429), `Query` 길이 검증(422) | 비용·권한·입력 제한 |
+| 서비스 / UI | `src.jsx`의 `callQuery` → `/api/query`, 근거 표시 구역 | 사용자 질문·결과·출처 표시 |
+
+- 현재 구조는 **고정 RAG**다. 경로가 항상 route → retrieve → specialist로 정해져 있고, 두 전문 노드는 같은 함수다. 관측 결과를 보고 다음 행동을 고르는 Agent가 아니다.
+- **단순 질의에 Agent가 불필요한 이유:** "안전대 착용 전 점검사항"처럼 검색 한 번으로 답이 정해지는 질문은 고정 경로가 더 빠르고 싸며 결과를 재현하기 쉽다. Agent의 반복 판단은 호출 수·지연·비용만 늘리고 이득이 없다.
+
+**② 하이브리드 운영 설계 — 합성 문서 3종 분류**
+
+| 합성 문서 | 처리 위치 | 이유 | 외부 전송 |
+|---|---|---|---|
+| SYN-A 소량 텍스트 PDF (3쪽, 텍스트 추출 PASS) | 온라인 가능 (승인된 Vercel 경로) | 서버리스 실행 시간·요청 크기 안에서 처리 가능 | 승인된 텍스트만 임베딩 API로 전송 |
+| SYN-B 대량 PDF (수백 쪽·다수 파일) | 로컬 배치 | 서버리스 시간·메모리·요청 크기 제한을 넘고 재처리 비용이 큼 | 로컬 파싱 후 승인된 텍스트만 임베딩 전송 |
+| SYN-C 스캔 PDF (문자 미추출) | 로컬 (OCR 필요) | 텍스트가 없어 OCR이 필요하며 온라인 소량 경로는 LOCAL_REQUIRED로 안내 | 외부 OCR 전송 금지, 승인 전 HOLD |
+
+- 로컬 전처리라고 외부 API를 안 쓰는 것은 아니다. 임베딩을 외부 모델로 하면 승인된 텍스트는 전송된다.
+
+**③ LangSmith 누적 관측 — 로컬 기록 모드**
+
+`C:\temp\observe_lab.py`(저장소 밖)를 `AR_LANGSMITH_APPROVED` 미설정, `LANGSMITH_TRACING=false`로 실행. 모든 행이 `LANGSMITH HOLD: local only`로 끝나 외부 전송은 없었다.
+
+| case_id | 단계 | 전략/버전 | PASS/FAIL | 측정 ms | Run ID 또는 HOLD |
+|---|---|---|---|---|---|
+| SYN-SMOKE | connection-smoke | 연결 확인용 가상값 | PASS | 0 (가상값) | HOLD |
+| SYN-FALL-01 | fixture-search | fixture-v1, top_k=3 | PASS (1위 FALL-01) | 125 | HOLD |
+| SYN-MULTI-01 | fixture-answer | fixture-v1 | PASS (8개 + 관리 절차) | 75 | HOLD |
+| SYN-ABSTAIN-01 | fixture-answer | fixture-v1 | PASS (근거 부족 보류) | 75 | HOLD |
+| SYN-EVAL-5 | fixture-evaluate | fixture-v1, n=5 | PASS (5/5) | 83 | HOLD |
+
+- 측정 ms는 `fixture_rag.py` 프로세스 실행 전체 시간(파이썬 시작 포함)이다. LLM 토큰이나 실제 RAG 지연이 아니다. 이전 강의 기록이 없어 개선·악화 비교는 미측정.
+
+**④ PDF 출처 추적 / Supabase Storage·003 마이그레이션 — NOT_RUN**
+
+| 항목 | 상태 |
+|---|---|
+| PDF 사용·업로드 승인 | HOLD (재배포·외부 저장 승인 미확인) |
+| document_id 및 SHA256 | 웹용 `d0b34baa…6bd83b` 기록, document_id 미정 |
+| Storage 버킷/경로 | NOT_RUN (공용 프로젝트, 버킷 생성 권한·승인 없음) |
+| 청크 페이지 매핑 | NOT_RUN (`poc_chunks` 없음, 003 미적용) |
+| 원본 PDF 접근·페이지 이동 | NOT_RUN (미구현) |
+| 비인가 접근 차단 | NOT_RUN (미구현) |
 
 ### 16.6 종료 체크 (12/8 기준)
 
