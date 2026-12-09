@@ -29,7 +29,7 @@
 | React / Vercel · FastAPI | 기존 `/api/query` MOCK 계약 확인, 개인 UI에 검색 후보 근거 목록 추가 | PASS |
 | 로컬 PDF | 공식 PDF 2개(안전대 ABC OPS 웹용·인쇄용) 해시 기록, 파서 비교, 적재 Dry-run | PASS |
 | Supabase / pgvector | 공용 프로젝트에 개인 Schema·DB 계정 생성과 권한 확인, STEP 08 접속·확장 확인 | Schema PASS / 합성 벡터 PASS (12/8, vector 0.8.2) |
-| LLM API · LangSmith | 실제 적재(3청크)·LIVE 질의 4건 (`gpt-6-luna`) / Trace | LIVE PASS (12/9) / LangSmith HOLD (계정 미가입) |
+| LLM API · LangSmith | 실제 적재(3청크)·LIVE 질의 4건 (`gpt-6-luna`) / Trace | LIVE PASS / LangSmith Trace PASS (12/9) |
 | GitHub / Vercel | 개인 Fork 동기화, `day1-ui` 브랜치, Vercel 프로젝트 배포와 health·MOCK 확인 | PASS |
 
 ### 직접 수정한 기능 및 파일
@@ -67,7 +67,7 @@
 | Supabase 개인 Schema | `ax2_apll970502` 생성, 개인 계정 USAGE·CREATE true, 슈퍼유저·역할 생성 권한 없음 |
 | STEP 08 접속·확장 확인 | 공용 프로젝트 `ax2_rag_advanced`: database `postgres`, SQL Editor 사용자 `postgres`, `vector_version` NULL (설치 가능 0.8.2, 미설치), `public.poc_chunks` 없음 |
 | STEP 08 합성 벡터 CTE | PASS (12/8) — 강사가 vector 0.8.2를 `extensions` 스키마에 활성화한 뒤 SQL Editor에서 실행: id 1/2, 차원 1536/1536, 거리 0/1. 쓰기 없음. 개인 DB 계정은 `extensions` 스키마 USAGE 권한이 없어 직접 접속으로는 `vector` 타입을 찾지 못함(42704/42501) — 권한 변경은 하지 않음 |
-| 실제 적재·LIVE (9-B) | PASS (12/9) — 아래 "9-B 실제 문서 RAG 기준선" 참고. LangSmith Trace·강사 개발셋 30문항은 HOLD |
+| 실제 적재·LIVE (9-B) | PASS (12/9) — 아래 "9-B 실제 문서 RAG 기준선" 참고. LangSmith Trace PASS, 강사 개발셋 30문항은 HOLD |
 
 한계와 주의점:
 
@@ -159,7 +159,7 @@
 | 모드 / 채팅 / 임베딩 / Top-K | LIVE / `gpt-6-luna` / text-embedding-3-small / 4 |
 | 서버 설정 | `LIVE_ENABLED=1`, `RAG_DATA_MODE=legacy`, `RETRIEVAL_RPC=poc_match_chunks`, `LIVE_MAX_REQUESTS=10`, `CHAT_MAX_TOKENS=800`, `LANGSMITH_TRACING=false` |
 | 요청 한도 / 실제 호출 | 적재: 임베딩 1회, DB 쓰기 1회 / 질문: LIVE 4회 (임베딩 4, LLM 4) |
-| LangSmith | HOLD (계정 미가입) |
+| LangSmith | APAC 리전 개인 프로젝트 `ax2_apll970502-chapter01`, 자동 Trace 2건 (아래) |
 
 **적재 (`--approved --parser auto --expect-chunks 3`):** pypdf FAIL → pypdfium2 PASS, `Loaded 3 chunks`, 종료 코드 0.
 STEP 08 확인: count 3, `안전대_웹용.pdf` 1~3쪽, 벡터 차원 1536, 첫 청크 기준 자기 자신 거리 0 → 2쪽 0.298 → 3쪽 0.362.
@@ -176,6 +176,16 @@ STEP 08 확인: count 3, `안전대_웹용.pdf` 1~3쪽, 벡터 차원 1536, 첫 
 - 문서가 1개(3청크)뿐이라 Top-4가 사실상 전체 문서다. Hit@4 같은 검색 지표는 강사 개발셋·공통 문서 20개가 준비되면 측정한다.
 - 실행 후 LIVE와 tracing을 끄고 MOCK 서버로 복구: health ok, 토큰 없는 LIVE 403, MOCK `sources=[]`.
 
+**9-B-2 LangSmith 자동 Trace (12/9):** 위 4문항은 tracing OFF로 먼저 실행했고, 계정 가입 뒤 같은 설정에 `LANGSMITH_TRACING=true`, `LIVE_MAX_REQUESTS=3`으로 2문항을 다시 실행했다. 전송 대상은 공개 KOSHA 교육자료와 질문뿐이다(개인정보·비밀값 없음).
+
+| 질문 | Trace 상태 | 실행 노드 | 지연 | 토큰 (LangSmith 집계) |
+|---|---|---|---|---|
+| 안전대 착용 전 점검사항은 무엇인가요? | success | LangGraph → route → retrieve → prevention → ChatOpenAI | 11.5s | 1,909 |
+| 오늘 서울 날씨는? | success | LangGraph → route → retrieve → prevention → ChatOpenAI | 8.0s | 1,495 |
+
+- 분기 노드는 `prevention`만 실행됐고 `regulation`은 실행되지 않았다. route 결과가 그래프에 그대로 반영된다.
+- Trace ID는 비공개 증거로 LangSmith 프로젝트에만 보관한다. 실행 후 tracing을 다시 끄고 MOCK으로 복구했다.
+
 ### 16.6 종료 체크 (12/8 기준)
 
 | 검증 항목 | 실제 결과 / 증거 | 상태 |
@@ -186,7 +196,7 @@ STEP 08 확인: count 3, `안전대_웹용.pdf` 1~3쪽, 벡터 차원 1536, 첫 
 | 청킹 예제 및 Supabase 실제 SQL | 청킹 overlap 설명, STEP 08 합성 벡터 id 1/2·1536·거리 0/1 | PASS |
 | 실제 적재·검색·생성 (핵심) | 개인 스키마에 3청크 적재, LIVE 4문항 HTTP 200, 원문 페이지 대조 일치 | PASS (12/9) |
 | 개인 React / 빌드 | 근거 후보 목록 직접 구현, `npm run build` 성공, 계약 보존 | PASS |
-| LangSmith 자동 Trace | LangSmith 계정 미가입 — `LANGSMITH_TRACING=false`로 LIVE 실행 | HOLD |
+| LangSmith 자동 Trace | APAC 개인 프로젝트에 Trace 2건, 노드 route → retrieve → prevention → ChatOpenAI 확인 | PASS (12/9) |
 | 개인 PR / PORTFOLIO.md | 개인 Fork PR #1 (`day1-ui` → 본인 main), 본 문서 | PASS |
 | 기준선 평가 (개발셋) | 직접 만든 개발 질문 4건 기록(아래). 강사 개발셋 30문항 미제공 — Fixture 5/5와 합산하지 않음 | 부분 PASS / 강사 셋 HOLD |
 | Vercel 배포 | https://ax2-apll970502-rag.vercel.app health `ok` (12/8 재확인) | PASS |
