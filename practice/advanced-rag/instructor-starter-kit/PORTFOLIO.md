@@ -187,6 +187,33 @@ STEP 08 확인: count 3, `안전대_웹용.pdf` 1~3쪽, 벡터 차원 1536, 첫 
 - 분기 노드는 `prevention`만 실행됐고 `regulation`은 실행되지 않았다. route 결과가 그래프에 그대로 반영된다.
 - Trace ID는 비공개 증거로 LangSmith 프로젝트에만 보관한다. 실행 후 tracing을 다시 끄고 MOCK으로 복구했다.
 
+### Swagger(/docs) 화면 확인 (12/9)
+
+| 요청(Request body) | 결과 | 판정 |
+|---|---|---|
+| `{"question":"","live":false}` | 422 (string_too_short) | PASS |
+| `{"question":"   ","live":false}` | 422 (visible characters) | PASS |
+| `{"question":"법령","live":false}` | 200, MOCK, regulation, sources [] | PASS |
+| `{"question":"예방","live":false}` | 200, MOCK, prevention, sources [] | PASS |
+| `{"question":"법령","live":true}` (토큰 없음) | 403 Live disabled or unauthorized | PASS |
+
+- Swagger에서 `live:true` + authorization 칸에 올바른 토큰(길이 일치 확인)을 넣어도 403이었다. Swagger가 생성한 curl에 `Authorization` 헤더가 없었다 — OpenAPI 규칙상 Swagger UI는 `Authorization`이라는 이름의 헤더 파라미터를 전송하지 않는다. 따라서 LIVE 확인은 HTTP 클라이언트(9-B 4문항)와 React UI 경로로 대체했다. 403은 LIVE 요청 횟수를 소비하지 않는다.
+- 확인 후 서버를 MOCK(`LIVE_ENABLED=0`, tracing off)으로 복구, 토큰 없는 LIVE → 403 재확인.
+
+### LangSmith 추적 방식 비교 (12/9)
+
+`C:	emp	race_lab.py`(Git 밖, 합성 Fixture만 사용, OpenAI 호출 없음)에서 `@traceable`로 검색·답변 함수를 직접 추적했다.
+
+| | 자동 추적 (`api/index.py`, LangGraph) | 직접 추적 (`@traceable`) | 수동 기록 (부록 ③ `record()`) |
+|---|---|---|---|
+| 켜는 법 | `LANGSMITH_TRACING=true` 설정만 | 함수마다 `@traceable` 데코레이터 | 단계마다 함수 호출 |
+| Trace 구조 | LangGraph → route → retrieve → prevention → ChatOpenAI | manual_rag_pipeline → fixture_search(retriever) → fixture_answer(chain) | 단계별 독립 Run(부모·자식 없음) |
+| 단계 이름 | 프레임워크가 정함 | 직접 지정 | 직접 지정 |
+| 토큰·비용 | 자동 기록 | 없음(모델 미사용) | 없음 |
+| 적합한 곳 | LangChain/LangGraph 코드 | 일반 파이썬 함수(ingest, 자체 검색 등) | 단순 요약 기록 |
+
+LangSmith 프로젝트 `ax2_apll970502-chapter01` 현황(7일): **Trace 11건** = LangGraph LIVE 2 + `record()` 5 + `@traceable` 4(본인 직접 실행 2 포함), Error Rate 0%, P50 0.07s / P99 7.96s, 토큰 3.4K, 추정 비용 $0.00035. 트레이스가 적재됨 = API 키·APAC 엔드포인트·추적 설정이 모두 올바르다는 증거.
+
 ### 공통 문서 20종 준비 상태 (corpus_acquisition.md, 12/9)
 
 `C:	empdvanced-rag-corpus`(Git 밖)에 D18(올바른 안전대 사용을 위한 ABC OPS 웹용 = STEP 04 웹용 파일 복사)과 매니페스트의 공식 링크(KOSHA·고용노동부)에서 받은 17종을 두고 `verify_corpus.py`를 실행: **PASS 18/20, MISSING 2 (D04·D16)**. D04·D16은 국토교통부(molit.go.kr) 링크인데 이 PC에서 스크립트로 접속이 안 돼(ConnectTimeout) 브라우저 수동 다운로드가 필요하다. 받은 18종은 모두 해시·크기·페이지가 매니페스트와 일치했다. 다운로드·검증은 API 호출·DB 쓰기 없음. D18은 9-B에서 이미 `안전대_웹용.pdf` 이름으로 3청크 적재했으므로(source 파일명 ↔ 매니페스트 D18) 재적재하지 않았다. 나머지 문서는 적재하지 않았다(20종 일괄 유료 적재 금지). 부분 결과로만 기록하며, 공통 기준선(20종·개발셋 30문항)은 아직 확정하지 않았다.
