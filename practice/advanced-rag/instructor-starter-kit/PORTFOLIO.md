@@ -281,6 +281,31 @@ LangSmith 프로젝트 `ax2_apll970502-chapter01` 현황(7일): **Trace 11건** 
 - 근거 목록을 문서 버전·페이지 범위까지 표시하고, 원본 PDF 해당 페이지 열기로 발전시킨다.
 - CH02에서 모델 호출과 질문/출력 계약을 LangChain Model·PromptTemplate·LCEL·구조화 출력으로 분리한다.
 
+## Chapter 02 — LangChain 기초 (12/9, FIXTURE)
+
+실행 위치 `book/lessons/advanced-rag/chapter02`, StarterKit `.venv`(Python 3.12.10, langchain-core 1.9.0, pydantic 2.14.4, langchain-openai 1.8.6, `pip check` 충돌 없음). 모든 STEP `mode=FIXTURE model_api_calls=0` — 외부 모델·DB 쓰기 0회.
+
+| STEP | 명령 | 실제 결과 | 판정 |
+|---|---|---|---|
+| 02 Message | `messages` | system "교육용 합성 자료만 사용. 근거 부족 시 보류." / human 질문 | PASS |
+| 03 Prompt | `prompt` ×2, `PROMPT.invoke({})` | system 동일·human만 변경 / 변수 누락 KeyError(question) | PASS |
+| 04 invoke | `invoke` 실제 수량 | 8개 (RunnableLambda 가상 AIMessage) | PASS |
+| 05 stages | `stages` + CHAIN 타입 | dict → ChatPromptValue → AIMessage → TextAccessor, `isinstance(x,str)` True, str 8개 | PASS |
+| 06 LCEL | `invoke` 필요 수량 | 10개 | PASS |
+| 07 compare | `compare` | 직접 Python = Chain (8개/10개/보류) | PASS |
+| 08 structured | `structured` | `{"answer":"8개","sources":["FALL-01"],"abstained":false}` | PASS |
+| 09 Pydantic | `invalid` + A/B/C | VALIDATION_REJECTED / A 수용·일치 True, B 거부(sources 누락·abstained bool_type), C 수용·일치 False | PASS |
+| 10 adapter | `adapter` | 두 가상 모델 모두 8개 | PASS |
+| 11 batch | `batch` | 3건 입력·3건 출력, 순서 보존 | PASS |
+| 12 async/stream | `async`, `stream` | 3건 / 조각 '8','개' (합성 조각, 실제 토큰 아님) | PASS |
+| 13 테스트 | `unittest -v test_lesson17_lab` | 8 tests OK | PASS |
+
+STEP 14 회귀: StarterKit `pytest -q tests` 350 passed / 로컬 MOCK health ok, 법령→regulation·예방→prevention, sources 0 / Vercel 최신 커밋 배포 success, 배포본 health·MOCK 두 경로 동일 / 개인 DB 읽기 전용 검증 — 본인 계정, 개인 Schema·extensions USAGE true, `poc_chunks` 3건(1개 문서, 1~3쪽), 벡터 연산 `<=>` 0.0.
+
+한계: Fixture 결과는 실제 모델 품질·성능을 증명하지 않는다. LIVE(보충 B1~B3)와 LangSmith 자동 Trace(B4)는 별도 승인 전 HOLD.
+
+이해도 요약: System=앱 지시, Human=사용자 입력, AI=모델 응답 / Prompt는 틀, Context는 모델에 실제 전달되는 전체 / Runnable은 공통 실행 인터페이스, LCEL `|`은 조합 / JSON 형식·스키마 통과 ≠ 근거 정확(C 사례) / batch는 여러 입력, async는 비동기 인터페이스(자동 속도 향상 아님) / stream은 항상 토큰 단위가 아님 / Adapter는 제공자 차이를 공통 계약으로 감쌈.
+
 ### 보안 및 데이터 관리
 
 - **비밀값 보관**: OpenAI API 키, PoC 토큰, LangSmith 키, 개인 DB 비밀번호는 로컬 `.env`에만 둔다. `.env`는 `.gitignore` 대상이며 커밋·Slack·화면 공유에 노출하지 않는다. 토큰을 화면 입력칸에 넣을 때도 값을 출력하지 않았다.
