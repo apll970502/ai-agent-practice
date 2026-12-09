@@ -275,3 +275,12 @@ LangSmith 프로젝트 `ax2_apll970502-chapter01` 현황(7일): **Trace 11건** 
 - LIVE 승인 후 실제 PDF 적재 → Top-4 검색 → 답변까지 실행하고, 개발셋 기준선(Hit@4, 근거 커버리지, 보류 적절성)을 기록한다.
 - 근거 목록을 문서 버전·페이지 범위까지 표시하고, 원본 PDF 해당 페이지 열기로 발전시킨다.
 - CH02에서 모델 호출과 질문/출력 계약을 LangChain Model·PromptTemplate·LCEL·구조화 출력으로 분리한다.
+
+### 보안 및 데이터 관리
+
+- **비밀값 보관**: OpenAI API 키, PoC 토큰, LangSmith 키, 개인 DB 비밀번호는 로컬 `.env`에만 둔다. `.env`는 `.gitignore` 대상이며 커밋·Slack·화면 공유에 노출하지 않는다. 토큰을 화면 입력칸에 넣을 때도 값을 출력하지 않았다.
+- **DB 권한 최소화**: 공용 Supabase 프로젝트에서 본인 Schema `ax2_apll970502`와 개인 DB 계정만 사용한다. `SUPABASE_SERVICE_ROLE_KEY`와 공용 관리자 비밀번호는 사용하지 않으며(`SUPABASE_URL`도 비움), `scripts/personal_db.py`로 개인 계정 연결만 허용한다. `public` Schema에 실습 테이블을 만들지 않았고, 테이블은 RLS 활성 + anon/authenticated 권한 회수, 검색 함수는 security invoker로 만들었다.
+- **LIVE 비용 통제**: 평소 서버는 MOCK(`LIVE_ENABLED=0`)이며 토큰 없는 LIVE 요청은 403으로 차단된다. LIVE는 확인할 때만 `LIVE_MAX_REQUESTS=2`, `CHAT_MAX_TOKENS=800`으로 잠깐 켜고 끝나면 MOCK으로 복구한다. 20종 문서 일괄 유료 적재는 하지 않았다.
+- **배포 환경**: 공유 Vercel 프로젝트에는 `OPENAI_API_KEY`를 등록하지 않아 배포본은 MOCK으로만 동작한다.
+- **공개 범위**: 원본 PDF(`C:	emp` 등 Git 밖 보관), 실제 민감 질문/답변, 토큰, 보호된 LangSmith Trace URL·Run ID는 공개 저장소에 올리지 않는다. 이 문서에는 공개 가능한 실습 결과와 요약만 기록한다.
+- **데이터 출처**: 공식 공개 자료(KOSHA·고용노동부·국토교통부)와 합성 Fixture만 사용하며, 개인정보나 실제 기업 데이터는 등록하지 않는다.
