@@ -200,6 +200,22 @@ STEP 08 확인: count 3, `안전대_웹용.pdf` 1~3쪽, 벡터 차원 1536, 첫 
 - Swagger에서 `live:true` + authorization 칸에 올바른 토큰(길이 일치 확인)을 넣어도 403이었다. Swagger가 생성한 curl에 `Authorization` 헤더가 없었다 — OpenAPI 규칙상 Swagger UI는 `Authorization`이라는 이름의 헤더 파라미터를 전송하지 않는다. 따라서 LIVE 확인은 HTTP 클라이언트(9-B 4문항)와 React UI 경로로 대체했다. 403은 LIVE 요청 횟수를 소비하지 않는다.
 - 확인 후 서버를 MOCK(`LIVE_ENABLED=0`, tracing off)으로 복구, 토큰 없는 LIVE → 403 재확인.
 
+### STEP 10 LIVE UI 확인 — React 근거 표시 (12/9)
+
+로컬 LIVE 서버(`LIVE_ENABLED=1`, `LIVE_MAX_REQUESTS=2`, legacy·personal DB)에서 React 화면 상단 질문 구역에 LIVE 체크 + PoC token(로컬 실습 토큰, 화면 비표시)으로 1회 질문.
+
+| 항목 | 결과 |
+|---|---|
+| 질문 | 안전대 착용 전 점검사항은 무엇인가요? |
+| 상태 줄 | HTTP 200 · 성공 |
+| 검색 후보 근거 | 안전대_웹용.pdf · 페이지 3 / 1 / 2 (유사도 0.551 / 0.446 / 0.444) |
+| mode / route | LIVE / prevention |
+| 답변 요지 | 벨트 재봉사 손상·마모, 죔줄 직경 감소·끊김, 훅 스프링·D링 변형, 연결 상태 확인, 손상 시 교체 — 3쪽 점검표와 일치 |
+| 사용량 | embedding 1, LLM 1, input 1,381 / output 386 tokens |
+
+- MOCK에서는 "표시할 검색 후보가 없습니다.", LIVE에서는 실제 후보 목록이 표시되는 것을 모두 확인 → 학생 직접 과제(검색 후보 근거) PASS.
+- 확인 직후 서버를 MOCK으로 복구, 토큰 없는 LIVE → 403 재확인.
+
 ### LangSmith 추적 방식 비교 (12/9)
 
 `C:	emp	race_lab.py`(Git 밖, 합성 Fixture만 사용, OpenAI 호출 없음)에서 `@traceable`로 검색·답변 함수를 직접 추적했다.
