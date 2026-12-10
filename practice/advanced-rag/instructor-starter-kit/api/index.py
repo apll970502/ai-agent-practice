@@ -175,9 +175,15 @@ def retrieve(s: State):
     embedder = OpenAIEmbeddings(model="text-embedding-3-small", request_timeout=LIVE_TIMEOUT_EMBED_S, max_retries=0,
                                 check_embedding_ctx_length=False,
                                 http_client=counted_client(sent, "embedding", LIVE_TIMEOUT_EMBED_S))
-    db = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"],
-                       options=SyncClientOptions(postgrest_client_retry=False, postgrest_client_timeout=LIVE_TIMEOUT_DB_S,
-                                                 httpx_client=counted_client(sent, "db", LIVE_TIMEOUT_DB_S)))
+    from scripts import personal_db
+    if personal_db.enabled():  # shared project: student's own DB account and schema (legacy retrieval only)
+        if hybrid:
+            raise ValueError("personal DB mode supports RAG_DATA_MODE=legacy only")
+        db = personal_db.PersonalDb(timeout_s=LIVE_TIMEOUT_DB_S)
+    else:
+        db = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"],
+                           options=SyncClientOptions(postgrest_client_retry=False, postgrest_client_timeout=LIVE_TIMEOUT_DB_S,
+                                                     httpx_client=counted_client(sent, "db", LIVE_TIMEOUT_DB_S)))
     if hybrid:
         from scripts.evidence import CANDIDATES, question_parts, select_evidence
         queries = [s["question"], *question_parts(s["question"])]

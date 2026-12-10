@@ -76,6 +76,9 @@ def default_embedder(*, client=None):
 
 
 def default_db(*, client=None):
+    from scripts import personal_db
+    if personal_db.enabled():  # shared project: student's own DB account and schema, no service role key
+        return personal_db.PersonalDb(timeout_s=HTTP_TIMEOUT_S)
     from supabase import create_client
     from supabase.lib.client_options import SyncClientOptions
     # postgrest_client_retry=False: no automatic resend (by default postgrest-py retries GET/HEAD on 503/520
@@ -151,7 +154,8 @@ def run(pdf: Path, *, approved: bool, dry_run: bool = False, strategy: str = "au
         model, dim = embedder_factory(), embedding_dim
     if db_factory is default_db:
         db = default_db(client=http_client(db_counter, http_transport))
-        rep.db_http_requests = 0
+        from scripts import personal_db
+        rep.db_http_requests = None if isinstance(db, personal_db.PersonalDb) else 0  # psycopg: not HTTP
     else:
         db = db_factory()
 
