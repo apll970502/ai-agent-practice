@@ -324,6 +324,27 @@ STEP 14 회귀: StarterKit `pytest -q tests` 350 passed / 로컬 MOCK health ok,
 
 이해도 요약: System=앱 지시, Human=사용자 입력, AI=모델 응답 / Prompt는 틀, Context는 모델에 실제 전달되는 전체 / Runnable은 공통 실행 인터페이스, LCEL `|`은 조합 / JSON 형식·스키마 통과 ≠ 근거 정확(C 사례) / batch는 여러 입력, async는 비동기 인터페이스(자동 속도 향상 아님) / stream은 항상 토큰 단위가 아님 / Adapter는 제공자 차이를 공통 계약으로 감쌈.
 
+#### Chapter 02 공개 저장소 수정 반영 (12/10)
+- 튜터 저장소 수정(#67 "수량 평가 보수적 개선")을 받아 `lesson17_extension.py`·테스트를 갱신. 테스트 20개 OK.
+- 우리 B2 답 "안전대 실제 수량은 8개입니다."는 새 판정 함수 `synthetic_factual_check`에서 **True**("9개입니다."는 False). 앞서 기록한 "형식 통과 ≠ 정답 문자열 일치" 문제가 교재에서도 고쳐졌다.
+
+## Chapter 03 — 문서 적재·청킹·검색 (12/10, FIXTURE)
+
+| 단계 | 실제 결과 | 판정 |
+|---|---|---|
+| load / metadata | 합성 3문서, document_id·source·page·version 보존 | PASS |
+| split | 3청크, start_index·chunk_id(SHA256) 추가 | PASS |
+| embed / store | 8차원 규칙 임베딩, 메모리 저장 3개(영구 DB 아님) | PASS |
+| search / retrieve | FALL-01 0.816 > FALL-02 0.408 / 후보 3개 | PASS |
+| prompt / ask | 검색 후보가 human 메시지에 JSON으로 들어감 / "안전대 실제 수량 8개" + 출처 | PASS |
+| evaluate | Q01~03 Hit@3·coverage 1.0, Q04·05 보류 적절, 호출 0 | PASS |
+| manifest | 변경 감지: unchanged A / new C / changed B / removed D | PASS |
+| unittest | 15 tests OK | PASS |
+| 실제 PDF(D18) | pypdf 글자 수는 정상인데 한글 비율 4~6%(깨짐), pypdfium2 한글 비율 85~91%(정상) | pypdfium2 PASS |
+| 회귀 | StarterKit pytest 360 passed | PASS |
+
+교훈: PDF 추출은 "글자가 나왔다"가 아니라 "한글이 제대로 나왔는지"로 확인해야 한다. 상세 기록은 `book/lessons/advanced-rag/chapter03/my_validation.md`.
+
 ### 보안 및 데이터 관리
 
 - **비밀값 보관**: OpenAI API 키, PoC 토큰, LangSmith 키, 개인 DB 비밀번호는 로컬 `.env`에만 둔다. `.env`는 `.gitignore` 대상이며 커밋·Slack·화면 공유에 노출하지 않는다. 토큰을 화면 입력칸에 넣을 때도 값을 출력하지 않았다.
