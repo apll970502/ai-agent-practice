@@ -309,16 +309,17 @@ STEP 14 회귀: StarterKit `pytest -q tests` 350 passed / 로컬 MOCK health ok,
 | B0 | `check_personal_db.py` (StarterKit, 읽기 전용) | vector (3, 0.0) / account·schema 본인 일치 / rag_table True / chunks 3 | PASS |
 | S08+ | `structured --question "날씨"` | `{"answer":"근거 부족으로 보류","sources":[],"abstained":true}` | PASS |
 | B1 | `lesson17_extension.py offline` | 8개+FALL-01 / UNKNOWN_SOURCE_REJECTED / 빈 근거 보류, 모델 호출·DB 쓰기 0 | PASS |
-| B2 | 실제 ChatOpenAI 구조화 출력 | 튜터 LIVE 승인 전 | HOLD |
+| B2 | `lesson17_extension.py live --approved` (개인 키, 1회, tracing off) | `{"answer":"안전대 실제 수량은 8개입니다.","sources":["FALL-01"],"abstained":false}` — 스키마·출처 검증 통과, 그러나 `synthetic factual check: False`(정답 문자열이 "8개"와 정확히 같지 않음 → 형식 통과 ≠ 정답 일치, 사람이 보면 내용은 맞음) | PASS(형식) / 정확 일치 FAIL 기록 |
 | B3 | `lesson17_extension.py measure` | invoke 17.1ms / batch 3.2ms / async 3.6ms / stream 첫 조각 0.52·전체 0.54ms, 모두 match True (합성 지연 없음, 1회 측정 — 첫 실행 초기화 비용이 invoke에 섞임) | PASS |
 | S13 | `unittest test_lesson17_lab test_lesson17_extension` | 12 tests OK (공개 저장소 버전 기준) | PASS |
-| B4 | LangSmith 합성 Runnable Trace | 승인 전 | HOLD |
+| B4 | `lesson17_extension.py trace --approved` (모델 호출 0) | 출력 8개, LangSmith `ch02-synthetic-lcel` Run 1건 success 682ms, 하위 노드 ChatPromptTemplate(prompt) → mock_model → StrOutputParser(parser). 전송 내용은 합성 문장뿐. Run ID 비공개 보관 | PASS |
 | S14 | `check_preview.ps1 -Local` | health ok, 법령→regulation, 예방→prevention, sources {}, 호출 0 | PASS |
-| B5·B6 | 기존 RAG에 LCEL 연결·회귀 | 수업 진행 대기 | NOT_RUN |
+| B5 | 브랜치 `ch02-lcel-integration`: `api/index.py` 답변 단계를 `build_prompt_input \| ChatPromptTemplate \| ChatOpenAI` LCEL 체인으로 교체, 응답에 `citation_check`(인용 ID ⊆ 이번 검색 후보) 필드만 추가, `personal_db.py`에 계정·Schema 불일치 시 연결 전 HOLD | 새 테스트 10개 PASS(프롬프트 동일성·중괄호 안전·출처 거부·MOCK 계약 불변·계정 HOLD) | PASS |
+| B6 | 회귀 | `pytest -q tests` 360 passed(기존 350 + 10) / LIVE 1회(LIVE_MAX_REQUESTS=1): HTTP 200, 3·1·2쪽(0.551/0.446/0.444), 입력 1,381토큰으로 변경 전과 동일(프롬프트 불변 확인), citation_check valid True(인용 1, 미지 0), 두 번째 LIVE 429 / diff 비밀값 검사 0건 | PASS |
 
 - `check_preview.ps1`은 BOM 없는 UTF-8이라 Windows PowerShell 5.1에서 그대로 실행하면 '법령'이 깨져 두 질문 모두 prevention으로 나온다. `Get-Content -Encoding UTF8`로 읽어 실행하면 regulation/prevention이 정상 분기됨을 확인했다(스크립트 파일은 수정하지 않음).
 
-한계: Fixture 결과는 실제 모델 품질·성능을 증명하지 않는다. LIVE(보충 B1~B3)와 LangSmith 자동 Trace(B4)는 별도 승인 전 HOLD.
+한계: Fixture 결과는 실제 모델 품질·성능을 증명하지 않는다. B2·B6 LIVE는 각 1회 실측이라 품질 통계가 아니다. citation_check는 인용 ID 계약만 확인하며, 인용한 내용이 주장을 뒷받침하는지는 여전히 사람이 원문과 대조한다.
 
 이해도 요약: System=앱 지시, Human=사용자 입력, AI=모델 응답 / Prompt는 틀, Context는 모델에 실제 전달되는 전체 / Runnable은 공통 실행 인터페이스, LCEL `|`은 조합 / JSON 형식·스키마 통과 ≠ 근거 정확(C 사례) / batch는 여러 입력, async는 비동기 인터페이스(자동 속도 향상 아님) / stream은 항상 토큰 단위가 아님 / Adapter는 제공자 차이를 공통 계약으로 감쌈.
 

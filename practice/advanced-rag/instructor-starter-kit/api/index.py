@@ -220,16 +220,52 @@ def build_messages(s: State) -> list:
                "source_materials": materials(s["evidence"])}
     return [("system", HYBRID_SYSTEM), ("human", json.dumps(payload, ensure_ascii=False))]
 
+# Chapter 02 B5: the answer step as an LCEL chain  build_prompt_input | ChatPromptTemplate | Chat Model.
+# The system text and the JSON payload are passed as template VARIABLES, so braces inside the evidence are never
+# parsed as template fields, and the messages sent to the model are identical to build_messages() (Gate B prompt).
+def build_prompt_input(s: State) -> dict:
+    (_, system), (_, payload) = build_messages(s)
+    return {"system": system, "payload": payload}
+
+def answer_prompt():
+    from langchain_core.prompts import ChatPromptTemplate
+    return ChatPromptTemplate.from_messages([("system", "{system}"), ("human", "{payload}")])
+
+def answer_chain(model):
+    from langchain_core.runnables import RunnableLambda
+    return RunnableLambda(build_prompt_input) | answer_prompt() | model
+
+# Citation contract (Chapter 02 B1/B5): every source ID the answer cites must be one of THIS request's retrieval
+# candidates. This checks the contract only; whether the cited text supports the claim is still checked by hand.
+CITATION = re.compile(r"\[\s*출처(?:\s*ID)?\s*[:：]\s*([^\]]+)\]")
+CHUNK_ID = re.compile(r"(?<![0-9a-f])[0-9a-f]{64}:\d+:\d+")  # ingest.py chunk ID: sha256:page:index
+
+def cited_ids(answer: str) -> list:
+    """IDs in [출처: ...] markers, plus any chunk-ID-shaped token anywhere in the answer."""
+    ids = []
+    found = [p for group in CITATION.findall(answer or "") for p in re.split(r"[,，]", group)]
+    found += CHUNK_ID.findall(answer or "")
+    for part in found:
+        part = part.strip().strip("*`").strip()
+        if part and part not in ids:
+            ids.append(part)
+    return ids
+
+def citation_check(answer: str, evidence: list) -> dict:
+    candidates = {str(r.get("id")) for r in evidence}
+    cited = cited_ids(answer)
+    unknown = [c for c in cited if c not in candidates]
+    return {"cited": cited, "unknown": unknown, "valid": not unknown}
+
 def specialist(s: State):
     if not s["live"] or not s.get("evidence"):
         return {"answer": "검증된 근거가 없어 답변을 보류합니다. 교육용 파일럿입니다."}
     from langchain_openai import ChatOpenAI
-    import json
     prior = s.get("usage") or {}
     sent = dict(prior.get("http_requests") or {})
     model = ChatOpenAI(model=os.environ["CHAT_MODEL"], timeout=LIVE_TIMEOUT_CHAT_S, max_retries=0, max_tokens=chat_max_tokens(),
                        http_client=counted_client(sent, "llm", LIVE_TIMEOUT_CHAT_S))
-    msg = model.invoke(build_messages(s))
+    msg = answer_chain(model).invoke(s)
     meta = getattr(msg, "usage_metadata", None) or {}
     rmeta = getattr(msg, "response_metadata", None) or {}
     finish = rmeta.get("finish_reason")
@@ -279,6 +315,8 @@ def query(body: Query, authorization: str = Header(default="")):
                            **({"material":r.get("material")} if "material" in r else {})}
                           for r in evidence],
                "usage":result.get("usage") or {"embedding_calls":0,"llm_calls":0}}
+        if body.live and evidence:  # added field only; existing fields unchanged
+            out["citation_check"] = citation_check(out["answer"], evidence)
         if any("material" in r for r in evidence):  # hybrid: tell the user what kind of material the answer rests on
             from scripts.evidence import materials
             out["materials"] = materials(evidence)
