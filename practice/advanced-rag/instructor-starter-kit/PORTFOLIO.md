@@ -302,6 +302,22 @@ LangSmith 프로젝트 `ax2_apll970502-chapter01` 현황(7일): **Trace 11건** 
 
 STEP 14 회귀: StarterKit `pytest -q tests` 350 passed / 로컬 MOCK health ok, 법령→regulation·예방→prevention, sources 0 / Vercel 최신 커밋 배포 success, 배포본 health·MOCK 두 경로 동일 / 개인 DB 읽기 전용 검증 — 본인 계정, 개인 Schema·extensions USAGE true, `poc_chunks` 3건(1개 문서, 1~3쪽), 벡터 연산 `<=>` 0.0.
 
+#### 확장 실습 B0~B6 (12/10, 공개 저장소 chapter02 파일 동기화 후)
+
+| ID | 명령 | 실제 결과 | 판정 |
+|---|---|---|---|
+| B0 | `check_personal_db.py` (StarterKit, 읽기 전용) | vector (3, 0.0) / account·schema 본인 일치 / rag_table True / chunks 3 | PASS |
+| S08+ | `structured --question "날씨"` | `{"answer":"근거 부족으로 보류","sources":[],"abstained":true}` | PASS |
+| B1 | `lesson17_extension.py offline` | 8개+FALL-01 / UNKNOWN_SOURCE_REJECTED / 빈 근거 보류, 모델 호출·DB 쓰기 0 | PASS |
+| B2 | 실제 ChatOpenAI 구조화 출력 | 튜터 LIVE 승인 전 | HOLD |
+| B3 | `lesson17_extension.py measure` | invoke 17.1ms / batch 3.2ms / async 3.6ms / stream 첫 조각 0.52·전체 0.54ms, 모두 match True (합성 지연 없음, 1회 측정 — 첫 실행 초기화 비용이 invoke에 섞임) | PASS |
+| S13 | `unittest test_lesson17_lab test_lesson17_extension` | 12 tests OK (공개 저장소 버전 기준) | PASS |
+| B4 | LangSmith 합성 Runnable Trace | 승인 전 | HOLD |
+| S14 | `check_preview.ps1 -Local` | health ok, 법령→regulation, 예방→prevention, sources {}, 호출 0 | PASS |
+| B5·B6 | 기존 RAG에 LCEL 연결·회귀 | 수업 진행 대기 | NOT_RUN |
+
+- `check_preview.ps1`은 BOM 없는 UTF-8이라 Windows PowerShell 5.1에서 그대로 실행하면 '법령'이 깨져 두 질문 모두 prevention으로 나온다. `Get-Content -Encoding UTF8`로 읽어 실행하면 regulation/prevention이 정상 분기됨을 확인했다(스크립트 파일은 수정하지 않음).
+
 한계: Fixture 결과는 실제 모델 품질·성능을 증명하지 않는다. LIVE(보충 B1~B3)와 LangSmith 자동 Trace(B4)는 별도 승인 전 HOLD.
 
 이해도 요약: System=앱 지시, Human=사용자 입력, AI=모델 응답 / Prompt는 틀, Context는 모델에 실제 전달되는 전체 / Runnable은 공통 실행 인터페이스, LCEL `|`은 조합 / JSON 형식·스키마 통과 ≠ 근거 정확(C 사례) / batch는 여러 입력, async는 비동기 인터페이스(자동 속도 향상 아님) / stream은 항상 토큰 단위가 아님 / Adapter는 제공자 차이를 공통 계약으로 감쌈.
