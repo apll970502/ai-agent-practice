@@ -314,8 +314,9 @@ STEP 14 회귀: StarterKit `pytest -q tests` 350 passed / 로컬 MOCK health ok,
 | S13 | `unittest test_lesson17_lab test_lesson17_extension` | 12 tests OK (공개 저장소 버전 기준) | PASS |
 | B4 | `lesson17_extension.py trace --approved` (모델 호출 0) | 출력 8개, LangSmith `ch02-synthetic-lcel` Run 1건 success 682ms, 하위 노드 ChatPromptTemplate(prompt) → mock_model → StrOutputParser(parser). 전송 내용은 합성 문장뿐. Run ID 비공개 보관 | PASS |
 | S14 | `check_preview.ps1 -Local` | health ok, 법령→regulation, 예방→prevention, sources {}, 호출 0 | PASS |
+| B2(새 버전) | 튜터 제공 새 버전을 `chapter02/lesson17_b2_live.py`로 별도 저장(기존 파일·테스트 보존). `offline` PASS / 승인 없는 `live` → `LIVE HOLD: approval required` / `preflight --env-file` (학생 직접 실행): 키 set(값 숨김)·gpt-6-luna·tracing OFF·base URL default → `PREFLIGHT PASS (network calls=0)`. 새 버전 live는 기존 B2와 같은 호출이라 재실행하지 않음 | PASS |
 | B5 | 브랜치 `ch02-lcel-integration`: `api/index.py` 답변 단계를 `build_prompt_input \| ChatPromptTemplate \| ChatOpenAI` LCEL 체인으로 교체, 응답에 `citation_check`(인용 ID ⊆ 이번 검색 후보) 필드만 추가, `personal_db.py`에 계정·Schema 불일치 시 연결 전 HOLD | 새 테스트 10개 PASS(프롬프트 동일성·중괄호 안전·출처 거부·MOCK 계약 불변·계정 HOLD) | PASS |
-| B6 | 회귀 | `pytest -q tests` 360 passed(기존 350 + 10) / LIVE 1회(LIVE_MAX_REQUESTS=1): HTTP 200, 3·1·2쪽(0.551/0.446/0.444), 입력 1,381토큰으로 변경 전과 동일(프롬프트 불변 확인), citation_check valid True(인용 1, 미지 0), 두 번째 LIVE 429 / diff 비밀값 검사 0건 | PASS |
+| B6 | 회귀 | `pytest -q tests` 360 passed(기존 350 + 10) / LIVE 1회(LIVE_MAX_REQUESTS=1): HTTP 200, 3·1·2쪽(0.551/0.446/0.444), 입력 1,381토큰으로 변경 전과 동일(프롬프트 불변 확인), citation_check valid True(인용 1, 미지 0), 두 번째 LIVE 429 / diff 비밀값 검사 0건 / PR #2 Vercel Preview 배포 success (Preview는 Vercel 배포 보호로 302 로그인 리다이렉트 — 공개 접근 차단 확인, production 미변경) | PASS |
 
 - `check_preview.ps1`은 BOM 없는 UTF-8이라 Windows PowerShell 5.1에서 그대로 실행하면 '법령'이 깨져 두 질문 모두 prevention으로 나온다. `Get-Content -Encoding UTF8`로 읽어 실행하면 regulation/prevention이 정상 분기됨을 확인했다(스크립트 파일은 수정하지 않음).
 
