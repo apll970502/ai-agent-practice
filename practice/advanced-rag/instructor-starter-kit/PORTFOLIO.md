@@ -345,6 +345,19 @@ STEP 14 회귀: StarterKit `pytest -q tests` 350 passed / 로컬 MOCK health ok,
 
 교훈: PDF 추출은 "글자가 나왔다"가 아니라 "한글이 제대로 나왔는지"로 확인해야 한다. 상세 기록은 `book/lessons/advanced-rag/chapter03/my_validation.md`.
 
+## Chapter 04 — 검색 전략 비교 (12/10, FIXTURE)
+
+5개 검색 전략(baseline 벡터 / keyword / hybrid / rewrite 질문 재작성 / improved)을 같은 질문 5개·같은 k=3으로 비교했다. 모델 호출 0, 테스트 14개 OK, 회귀 360 passed.
+
+| 비교 | 결과 |
+|---|---|
+| 공통 5문항 | 5개 전략 모두 Hit@3·MRR·coverage·정답·출처·보류 1.0 → **차이 없음** |
+| 별도 진단 "안전대 보유 수량" (k=1) | baseline은 엉뚱한 문서(FALL-02)를 1등으로 찾고 보류 / keyword·hybrid는 맞는 문서를 찾았지만 보류 / **rewrite·improved만 "보유→실제"로 바꿔 "8개" 답변** |
+| 버전 필터 | 같은 문서의 옛 버전(v1, 비활성)은 빼고 현재 버전(v2)만 후보로 남김 |
+| 지연 | 첫 실행(baseline) 3.95ms, 나머지 0.09~0.23ms → 실행 순서 영향, 전략 차이 아님 |
+
+교훈: 쉬운 질문만으로는 전략 차이가 보이지 않는다. **문서와 다른 표현으로 묻는 질문**을 따로 시험해야 개선 효과가 드러난다. 상세는 `book/lessons/advanced-rag/chapter04/my_validation.md`.
+
 ### 보안 및 데이터 관리
 
 - **비밀값 보관**: OpenAI API 키, PoC 토큰, LangSmith 키, 개인 DB 비밀번호는 로컬 `.env`에만 둔다. `.env`는 `.gitignore` 대상이며 커밋·Slack·화면 공유에 노출하지 않는다. 토큰을 화면 입력칸에 넣을 때도 값을 출력하지 않았다.
