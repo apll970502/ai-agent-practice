@@ -44,9 +44,21 @@ class _Table:
         return _Call(lambda: self._db._upsert(rows))
 
 
+def check_account(user: str, schema: str) -> None:
+    """Fail closed unless the DB account is the student's own account for this schema.
+
+    Expected shape (course convention): DB_USER = "ax2_<id>_user.<project-ref>", DB_SCHEMA = "ax2_<id>".
+    Nothing is sent to the database when this check fails.
+    """
+    role = (user or "").split(".")[0]
+    if not role.startswith("ax2_") or not role.endswith("_user") or role[:-len("_user")] != (schema or ""):
+        raise ValueError("HOLD: personal DB account/schema mismatch")
+
+
 class PersonalDb:
     def __init__(self, *, timeout_s: float = 15):
         self.schema = os.environ["DB_SCHEMA"].strip()
+        check_account(os.environ["DB_USER"].strip(), self.schema)
         self.timeout_s = int(timeout_s)
 
     def _connect(self):

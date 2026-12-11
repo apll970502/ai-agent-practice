@@ -309,18 +309,78 @@ STEP 14 회귀: StarterKit `pytest -q tests` 350 passed / 로컬 MOCK health ok,
 | B0 | `check_personal_db.py` (StarterKit, 읽기 전용) | vector (3, 0.0) / account·schema 본인 일치 / rag_table True / chunks 3 | PASS |
 | S08+ | `structured --question "날씨"` | `{"answer":"근거 부족으로 보류","sources":[],"abstained":true}` | PASS |
 | B1 | `lesson17_extension.py offline` | 8개+FALL-01 / UNKNOWN_SOURCE_REJECTED / 빈 근거 보류, 모델 호출·DB 쓰기 0 | PASS |
-| B2 | 실제 ChatOpenAI 구조화 출력 | 튜터 LIVE 승인 전 | HOLD |
+| B2 | `lesson17_extension.py live --approved` (개인 키, 1회, tracing off) | `{"answer":"안전대 실제 수량은 8개입니다.","sources":["FALL-01"],"abstained":false}` — 스키마·출처 검증 통과, 그러나 `synthetic factual check: False`(정답 문자열이 "8개"와 정확히 같지 않음 → 형식 통과 ≠ 정답 일치, 사람이 보면 내용은 맞음) | PASS(형식) / 정확 일치 FAIL 기록 |
 | B3 | `lesson17_extension.py measure` | invoke 17.1ms / batch 3.2ms / async 3.6ms / stream 첫 조각 0.52·전체 0.54ms, 모두 match True (합성 지연 없음, 1회 측정 — 첫 실행 초기화 비용이 invoke에 섞임) | PASS |
 | S13 | `unittest test_lesson17_lab test_lesson17_extension` | 12 tests OK (공개 저장소 버전 기준) | PASS |
-| B4 | LangSmith 합성 Runnable Trace | 승인 전 | HOLD |
+| B4 | `lesson17_extension.py trace --approved` (모델 호출 0) | 출력 8개, LangSmith `ch02-synthetic-lcel` Run 1건 success 682ms, 하위 노드 ChatPromptTemplate(prompt) → mock_model → StrOutputParser(parser). 전송 내용은 합성 문장뿐. Run ID 비공개 보관 | PASS |
 | S14 | `check_preview.ps1 -Local` | health ok, 법령→regulation, 예방→prevention, sources {}, 호출 0 | PASS |
-| B5·B6 | 기존 RAG에 LCEL 연결·회귀 | 수업 진행 대기 | NOT_RUN |
+| B2(새 버전) | 튜터 제공 새 버전을 `chapter02/lesson17_b2_live.py`로 별도 저장(기존 파일·테스트 보존). `offline` PASS / 승인 없는 `live` → `LIVE HOLD: approval required` / `preflight --env-file` (학생 직접 실행): 키 set(값 숨김)·gpt-6-luna·tracing OFF·base URL default → `PREFLIGHT PASS (network calls=0)`. 새 버전 live는 기존 B2와 같은 호출이라 재실행하지 않음 | PASS |
+| B5 | 브랜치 `ch02-lcel-integration`: `api/index.py` 답변 단계를 `build_prompt_input \| ChatPromptTemplate \| ChatOpenAI` LCEL 체인으로 교체, 응답에 `citation_check`(인용 ID ⊆ 이번 검색 후보) 필드만 추가, `personal_db.py`에 계정·Schema 불일치 시 연결 전 HOLD | 새 테스트 10개 PASS(프롬프트 동일성·중괄호 안전·출처 거부·MOCK 계약 불변·계정 HOLD) | PASS |
+| B6 | 회귀 | `pytest -q tests` 360 passed(기존 350 + 10) / LIVE 1회(LIVE_MAX_REQUESTS=1): HTTP 200, 3·1·2쪽(0.551/0.446/0.444), 입력 1,381토큰으로 변경 전과 동일(프롬프트 불변 확인), citation_check valid True(인용 1, 미지 0), 두 번째 LIVE 429 / diff 비밀값 검사 0건 / PR #2 Vercel Preview 배포 success (Preview는 Vercel 배포 보호로 302 로그인 리다이렉트 — 공개 접근 차단 확인, production 미변경) | PASS |
 
 - `check_preview.ps1`은 BOM 없는 UTF-8이라 Windows PowerShell 5.1에서 그대로 실행하면 '법령'이 깨져 두 질문 모두 prevention으로 나온다. `Get-Content -Encoding UTF8`로 읽어 실행하면 regulation/prevention이 정상 분기됨을 확인했다(스크립트 파일은 수정하지 않음).
 
-한계: Fixture 결과는 실제 모델 품질·성능을 증명하지 않는다. LIVE(보충 B1~B3)와 LangSmith 자동 Trace(B4)는 별도 승인 전 HOLD.
+한계: Fixture 결과는 실제 모델 품질·성능을 증명하지 않는다. B2·B6 LIVE는 각 1회 실측이라 품질 통계가 아니다. citation_check는 인용 ID 계약만 확인하며, 인용한 내용이 주장을 뒷받침하는지는 여전히 사람이 원문과 대조한다.
 
 이해도 요약: System=앱 지시, Human=사용자 입력, AI=모델 응답 / Prompt는 틀, Context는 모델에 실제 전달되는 전체 / Runnable은 공통 실행 인터페이스, LCEL `|`은 조합 / JSON 형식·스키마 통과 ≠ 근거 정확(C 사례) / batch는 여러 입력, async는 비동기 인터페이스(자동 속도 향상 아님) / stream은 항상 토큰 단위가 아님 / Adapter는 제공자 차이를 공통 계약으로 감쌈.
+
+#### Chapter 02 공개 저장소 수정 반영 (12/10)
+- 튜터 저장소 수정(#67 "수량 평가 보수적 개선")을 받아 `lesson17_extension.py`·테스트를 갱신. 테스트 20개 OK.
+- 우리 B2 답 "안전대 실제 수량은 8개입니다."는 새 판정 함수 `synthetic_factual_check`에서 **True**("9개입니다."는 False). 앞서 기록한 "형식 통과 ≠ 정답 문자열 일치" 문제가 교재에서도 고쳐졌다.
+
+## Chapter 03 — 문서 적재·청킹·검색 (12/10, FIXTURE)
+
+| 단계 | 실제 결과 | 판정 |
+|---|---|---|
+| load / metadata | 합성 3문서, document_id·source·page·version 보존 | PASS |
+| split | 3청크, start_index·chunk_id(SHA256) 추가 | PASS |
+| embed / store | 8차원 규칙 임베딩, 메모리 저장 3개(영구 DB 아님) | PASS |
+| search / retrieve | FALL-01 0.816 > FALL-02 0.408 / 후보 3개 | PASS |
+| prompt / ask | 검색 후보가 human 메시지에 JSON으로 들어감 / "안전대 실제 수량 8개" + 출처 | PASS |
+| evaluate | Q01~03 Hit@3·coverage 1.0, Q04·05 보류 적절, 호출 0 | PASS |
+| manifest | 변경 감지: unchanged A / new C / changed B / removed D | PASS |
+| unittest | 15 tests OK | PASS |
+| 실제 PDF(D18) | pypdf 글자 수는 정상인데 한글 비율 4~6%(깨짐), pypdfium2 한글 비율 85~91%(정상) | pypdfium2 PASS |
+| 회귀 | StarterKit pytest 360 passed | PASS |
+
+교훈: PDF 추출은 "글자가 나왔다"가 아니라 "한글이 제대로 나왔는지"로 확인해야 한다. 상세 기록은 `book/lessons/advanced-rag/chapter03/my_validation.md`.
+
+## Chapter 04 — 검색 전략 비교 (12/10, FIXTURE)
+
+5개 검색 전략(baseline 벡터 / keyword / hybrid / rewrite 질문 재작성 / improved)을 같은 질문 5개·같은 k=3으로 비교했다. 모델 호출 0, 테스트 14개 OK, 회귀 360 passed.
+
+| 비교 | 결과 |
+|---|---|
+| 공통 5문항 | 5개 전략 모두 Hit@3·MRR·coverage·정답·출처·보류 1.0 → **차이 없음** |
+| 별도 진단 "안전대 보유 수량" (k=1) | baseline은 엉뚱한 문서(FALL-02)를 1등으로 찾고 보류 / keyword·hybrid는 맞는 문서를 찾았지만 보류 / **rewrite·improved만 "보유→실제"로 바꿔 "8개" 답변** |
+| 버전 필터 | 같은 문서의 옛 버전(v1, 비활성)은 빼고 현재 버전(v2)만 후보로 남김 |
+| 지연 | 첫 실행(baseline) 3.95ms, 나머지 0.09~0.23ms → 실행 순서 영향, 전략 차이 아님 |
+
+교훈: 쉬운 질문만으로는 전략 차이가 보이지 않는다. **문서와 다른 표현으로 묻는 질문**을 따로 시험해야 개선 효과가 드러난다. 상세는 `book/lessons/advanced-rag/chapter04/my_validation.md`.
+
+## Chapter 05~07 — LangGraph 그래프·상태·도구 호출 (12/11, FIXTURE)
+
+모두 합성 규칙으로 실행했다(모델 호출 0, DB 쓰기 0). 회귀 StarterKit pytest 360 passed. 상세는 각 chapter의 `my_validation.md`.
+
+| Chapter | 핵심 | 결과 | 테스트 |
+|---|---|---|---|
+| 05 그래프 | 검색→생성→검증을 그래프 노드로 분리 | 직접 실행과 그래프 결과 5문항 동일. 오류 주입 시 실패 노드 이후는 SKIPPED, 인용 오류는 검증 노드에서 REJECTED 후 보류 | 14 OK |
+| 06 상태·출처 이력 | 대화 기억, 스레드 분리, 사람 승인 | 새 질문마다 현재 근거는 비우고 이전 출처는 이력으로 보존. 스레드 간 접근 차단. 재시작하면 기억 사라짐(메모리 전용). 승인 대기→승인/거절/잘못된 입력 각각 정상 처리 | 20 OK |
+| 07 도구 호출 | 검색을 "도구"로 부르고 예산·오류 관리 | 복합 질문은 도구 2번 호출로 두 근거 확보. 예산 1이면 보류. 일시 오류는 다른 도구로 복구, 영구 오류는 보류. 검색 이력과 최종 인용을 분리 | 19 OK |
+
+교훈: 검색·생성·검증을 단계로 나누면 **어느 단계에서 실패했는지** 기록이 남고, 실패 이후 단계는 실행하지 않는다. "검색해서 찾은 것"과 "답에 인용한 것"은 다르며 따로 검증해야 한다.
+
+## Chapter 08~10 — 실패 대응·협업 에이전트·MCP·최종 API (12/11, FIXTURE)
+
+모두 합성 규칙으로 실행(모델 호출 0, DB 쓰기 0). 회귀 StarterKit pytest 360 passed. 상세는 각 chapter의 `my_validation.md`.
+
+| Chapter | 핵심 | 결과 | 테스트 |
+|---|---|---|---|
+| 08 실패 대응(Harness) | 재시도·시간 제한·대체 도구·중복 게시 방지 | 일시 오류는 잠깐 쉬고 재시도, 계속 실패하면 다른 검색기로 전환, 영구 오류·시간 초과는 보류. 같은 답을 두 번 게시하려 하면 기존 결과 재사용(REPLAYED), 내용이 다르면 KEY_CONFLICT | 22 OK |
+| 09 역할 분담·MCP | 추락 담당·관리 담당이 나눠 검색 후 합치기 | 순차·병렬 결과와 출처 동일. 한 역할이 실패하면 전체 보류. 담당 밖 도구 호출 차단. **실제 MCP(stdio) 연결 성공**: 도구 목록에 search_fall 하나만 노출, 호출 결과 정상 | 18 OK |
+| 10 최종 API | 로그인·세션 주인 확인·출처 검증 후 응답 | 토큰 없으면 401, 남의 세션이면 403, LIVE 요청은 422. 출처가 원본과 하나라도 다르면 응답 거부(503). 문서 버전 교체와 롤백 시뮬레이션 | 21 OK |
+
+교훈: 실패해도 **틀린 답을 내지 않고 보류**하는 것이 기본이다. 출처는 검색부터 최종 응답까지 **원본과 대조**해야 하며, 실제 로그인·PDF 저장소·서명 URL은 아직 미검증이라 운영 완료 판정은 HOLD로 둔다.
 
 ### 보안 및 데이터 관리
 
