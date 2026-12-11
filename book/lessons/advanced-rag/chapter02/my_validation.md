@@ -25,6 +25,7 @@
 | 10 | adapter: 두 가상 모델 모두 8개 (공개 저장소 버전 출력 형식). 2026-12-11 블로그 최신본의 `provider_message`/`provider_json`/`to_ai_message`, `same_contract: True`, `ADAPTER_REJECTED`는 공개 저장소(upstream 60e3aa1)의 lesson17_lab.py에 아직 없음 → 튜터에게 최신 파일 확인 필요 | PASS(구버전) |
 | B1 | offline: 8개+FALL-01 / UNKNOWN_SOURCE_REJECTED / 빈 근거 보류, 모델 호출·DB 쓰기 0 | PASS |
 | B2 | live 1회: 스키마·출처 통과, 답 "안전대 실제 수량은 8개입니다." → 정확 문자열 비교 False (형식 통과 ≠ 정답 일치) | PASS(형식, 승인 기록 없음) |
+| B2 재실행 (12-11) | 튜터 수업 시연(STEP 05 실제 모델 단일 invoke) 중 학생 실행. 1차 시도는 가상환경 미활성화로 import 단계 실패(외부 호출 0). 가상환경 활성화 후 1회: PREFLIGHT PASS(gpt-6-luna, tracing OFF) / usage 입력 135·출력 72(추론 31)·합계 207 토큰 / answer 8개 문장, sources [FALL-01], abstained false / synthetic factual check True / 재시도 0 | LIVE: PASS (승인: 수업 시연 중 실행 — 튜터의 명시 승인 여부 학생 확인) |
 | 11 | batch: ['8개', '10개', '근거 부족으로 보류'] 순서 보존 | PASS |
 | 12 | async 3건 동일 / stream '8', '개' 2조각 (합성 조각, 실제 토큰 아님) | PASS |
 | B3 | measure: invoke 17.1ms / batch 3.2ms / async 3.6ms / stream 첫 조각 0.52ms·전체 0.54ms, 모두 match True (합성 지연 없음, 1회 측정) | PASS |
@@ -37,7 +38,7 @@
 | Q | 이해도 평가 1~10 | NOT_RUN |
 
 - STEP 14 참고: `check_preview.ps1`은 BOM 없는 UTF-8이라 Windows PowerShell 5.1에서 그대로 실행하면 '법령'이 깨져 prevention으로 분기된다. `& ([scriptblock]::Create((Get-Content .\check_preview.ps1 -Raw -Encoding UTF8))) -Local`로 실행하면 정상.
-- 모델 API 호출 수: LLM 2 + 임베딩 1 / DB 쓰기: 0 / Trace 전송: 합성 Run 1
+- 모델 API 호출 수: LLM 3 (B2 12-10, B6 12-10, B2 12-11) + 임베딩 1 / DB 쓰기: 0 / Trace 전송: 합성 Run 1
 - 비밀키·실제 문서 원문은 기록하지 않았다.
 
 [Chapter 01 학생 평가 양식](../chapter01/baseline_evaluation.md)
