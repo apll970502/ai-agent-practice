@@ -6,8 +6,7 @@ import threading
 import uuid
 from typing import TypedDict
 from fastapi import FastAPI, Header, HTTPException, Request
-from pydantic import BaseModel, Field, field_validator
-from langgraph.graph import StateGraph, START, END
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 log = logging.getLogger("instructor_poc")
 
@@ -220,44 +219,76 @@ def build_messages(s: State) -> list:
                "source_materials": materials(s["evidence"])}
     return [("system", HYBRID_SYSTEM), ("human", json.dumps(payload, ensure_ascii=False))]
 
-# Chapter 02 B5: the answer step as an LCEL chain  build_prompt_input | ChatPromptTemplate | Chat Model.
-# The system text and the JSON payload are passed as template VARIABLES, so braces inside the evidence are never
-# parsed as template fields, and the messages sent to the model are identical to build_messages() (Gate B prompt).
+# Chapter 02 B5: the answer step as one LCEL chain
+#   build_prompt_input | ChatPromptTemplate | Chat Model | PydanticOutputParser
+# The system text and the JSON payload are template VARIABLES, so braces inside the evidence are never parsed as
+# template fields. The Gate B messages (system, human) are kept byte-for-byte as messages 1-2; one extra system message
+# AFTER them asks for the JSON answer format.
+class Answer(BaseModel):
+    """Structured answer. sources = evidence IDs the answer relies on (must be this request's candidates)."""
+    model_config = ConfigDict(strict=True, extra="forbid")
+    answer: str
+    sources: list[str]
+    abstained: bool
+
+FORMAT_SYSTEM = ("응답은 아래 형식의 JSON 객체 하나만 출력한다. sources에는 답변에 사용한 evidence의 id 전체를 "
+                 "그대로 넣는다. 근거가 불충분하면 abstained를 true로 하고 sources는 빈 목록으로 둔다.\n{format_instructions}")
+
+def answer_parser():
+    from langchain_core.output_parsers import PydanticOutputParser
+    return PydanticOutputParser(pydantic_object=Answer)
+
 def build_prompt_input(s: State) -> dict:
     (_, system), (_, payload) = build_messages(s)
     return {"system": system, "payload": payload}
 
 def answer_prompt():
     from langchain_core.prompts import ChatPromptTemplate
-    return ChatPromptTemplate.from_messages([("system", "{system}"), ("human", "{payload}")])
+    return ChatPromptTemplate.from_messages([("system", "{system}"), ("human", "{payload}"), ("system", FORMAT_SYSTEM)]
+                                            ).partial(format_instructions=answer_parser().get_format_instructions())
+
+def _parse_or_none(msg):
+    """Parser step. A malformed model output is not retried: it becomes None and the answer is withheld."""
+    from langchain_core.exceptions import OutputParserException
+    try:
+        return answer_parser().invoke(msg)
+    except (OutputParserException, ValueError):
+        return None
 
 def answer_chain(model):
-    from langchain_core.runnables import RunnableLambda
-    return RunnableLambda(build_prompt_input) | answer_prompt() | model
+    """prompt | model | parser. The raw AIMessage is kept next to the parsed Answer for usage accounting."""
+    from langchain_core.runnables import RunnableLambda, RunnableParallel, RunnablePassthrough
+    return (RunnableLambda(build_prompt_input) | answer_prompt() | model
+            | RunnableParallel(message=RunnablePassthrough(), parsed=RunnableLambda(_parse_or_none)))
 
-# Citation contract (Chapter 02 B1/B5): every source ID the answer cites must be one of THIS request's retrieval
-# candidates. This checks the contract only; whether the cited text supports the claim is still checked by hand.
-CITATION = re.compile(r"\[\s*출처(?:\s*ID)?\s*[:：]\s*([^\]]+)\]")
-CHUNK_ID = re.compile(r"(?<![0-9a-f])[0-9a-f]{64}:\d+:\d+")  # ingest.py chunk ID: sha256:page:index
+# Citation contract (Chapter 02 B1 validate_sources): every source ID must be one of THIS request's retrieval
+# candidates; otherwise the answer is withheld. This checks the contract only - whether the cited text supports the
+# claim is still checked by hand against the original page.
+WITHHELD = {"PARSE_ERROR": "모델 응답 형식을 검증하지 못해 답변을 보류합니다.",
+            "UNKNOWN_SOURCE": "검색 후보에 없는 출처가 반환되어 답변을 보류합니다.",
+            "MISSING_SOURCES": "출처 없는 답변이라 보류합니다.",
+            "ABSTAINED_WITH_SOURCES": "보류 응답에 출처가 섞여 있어 보류합니다."}
 
-def cited_ids(answer: str) -> list:
-    """IDs in [출처: ...] markers, plus any chunk-ID-shaped token anywhere in the answer."""
-    ids = []
-    found = [p for group in CITATION.findall(answer or "") for p in re.split(r"[,，]", group)]
-    found += CHUNK_ID.findall(answer or "")
-    for part in found:
-        part = part.strip().strip("*`").strip()
-        if part and part not in ids:
-            ids.append(part)
-    return ids
-
-def citation_check(answer: str, evidence: list) -> dict:
-    candidates = {str(r.get("id")) for r in evidence}
-    cited = cited_ids(answer)
-    unknown = [c for c in cited if c not in candidates]
-    return {"cited": cited, "unknown": unknown, "valid": not unknown}
+def validate_answer(parsed, evidence: list):
+    """Return (answer text, citation_check). source/page/id of cited evidence are copied from retrieval rows."""
+    by_id = {str(r.get("id")): r for r in evidence}
+    if parsed is None:
+        reason, cited = "PARSE_ERROR", []
+    else:
+        cited = list(dict.fromkeys(parsed.sources))
+        unknown = [c for c in cited if c not in by_id]
+        reason = ("UNKNOWN_SOURCE" if unknown else "ABSTAINED_WITH_SOURCES" if parsed.abstained and cited
+                  else "MISSING_SOURCES" if not parsed.abstained and not cited
+                  else "ABSTAINED" if parsed.abstained else "OK")
+    check = {"valid": reason in ("OK", "ABSTAINED"), "reason": reason,
+             "abstained": reason != "OK",
+             "cited": [{"id": c, "source": by_id[c]["source"], "page": by_id[c]["page"]} for c in cited if c in by_id],
+             "unknown": [c for c in cited if c not in by_id]}
+    text = parsed.answer if check["valid"] else WITHHELD[reason]
+    return text, check
 
 def specialist(s: State):
+    # Early return: no LIVE approval path or no evidence -> withhold WITHOUT any Chat model call.
     if not s["live"] or not s.get("evidence"):
         return {"answer": "검증된 근거가 없어 답변을 보류합니다. 교육용 파일럿입니다."}
     from langchain_openai import ChatOpenAI
@@ -265,7 +296,8 @@ def specialist(s: State):
     sent = dict(prior.get("http_requests") or {})
     model = ChatOpenAI(model=os.environ["CHAT_MODEL"], timeout=LIVE_TIMEOUT_CHAT_S, max_retries=0, max_tokens=chat_max_tokens(),
                        http_client=counted_client(sent, "llm", LIVE_TIMEOUT_CHAT_S))
-    msg = answer_chain(model).invoke(s)
+    out = answer_chain(model).invoke(s)
+    msg = out["message"]
     meta = getattr(msg, "usage_metadata", None) or {}
     rmeta = getattr(msg, "response_metadata", None) or {}
     finish = rmeta.get("finish_reason")
@@ -273,26 +305,25 @@ def specialist(s: State):
     incomplete = rmeta.get("status") == "incomplete"
     reason = (rmeta.get("incomplete_details") or {}).get("reason") if incomplete else None
     details = meta.get("output_token_details") or {}
-    answer = message_text(msg)
+    answer, check = validate_answer(out["parsed"], s["evidence"])
     usage = {**prior, "llm_calls": 1, "http_requests": sent, "max_output_tokens": chat_max_tokens(),
              "input_tokens": meta.get("input_tokens"), "output_tokens": meta.get("output_tokens"),
              "reasoning_tokens": details.get("reasoning"),
              "finish_reason": finish if isinstance(finish, str) else None,
              "incomplete_reason": reason if isinstance(reason, str) else None,
-             "truncated": finish == "length" or incomplete, "empty_answer": not answer.strip()}
-    return {"answer": answer, "usage": usage}
+             "truncated": finish == "length" or incomplete, "empty_answer": not message_text(msg).strip()}
+    return {"answer": answer, "usage": usage, "citation_check": check}
 
-g = StateGraph(State)
-g.add_node("route", route)
-g.add_node("retrieve", retrieve)
-g.add_node("regulation", specialist)
-g.add_node("prevention", specialist)
-g.add_edge(START, "route")
-g.add_edge("route", "retrieve")
-g.add_conditional_edges("retrieve", lambda s: s["route"], {"regulation":"regulation","prevention":"prevention"})
-g.add_edge("regulation", END)
-g.add_edge("prevention", END)
-graph = g.compile()
+class _Pipeline:
+    """Chapter 02 execution control in plain Python (no LangGraph): route() -> retrieve() -> specialist()."""
+    def invoke(self, state: dict, config=None) -> dict:
+        s = dict(state)
+        s.update(route(s))
+        s.update(retrieve(s))
+        s.update(specialist(s))
+        return s
+
+pipeline = _Pipeline()
 
 @app.get("/api/health")
 def health():
@@ -307,7 +338,7 @@ def query(body: Query, authorization: str = Header(default="")):
         if not take_live_slot():  # checked after authorization, before any provider call
             raise HTTPException(429, "LIVE request limit for this process reached (LIVE_MAX_REQUESTS)")
     try:
-        result = graph.invoke({"question":body.question,"live":body.live}, config={"recursion_limit":8})
+        result = pipeline.invoke({"question":body.question,"live":body.live})
         evidence = result.get("evidence", [])
         out = {"mode":"LIVE" if body.live else "MOCK","route":result["route"],"answer":result["answer"],
                "sources":[{"id":r["id"],"source":r["source"],"page":r["page"],"similarity":r.get("similarity"),
@@ -315,8 +346,8 @@ def query(body: Query, authorization: str = Header(default="")):
                            **({"material":r.get("material")} if "material" in r else {})}
                           for r in evidence],
                "usage":result.get("usage") or {"embedding_calls":0,"llm_calls":0}}
-        if body.live and evidence:  # added field only; existing fields unchanged
-            out["citation_check"] = citation_check(out["answer"], evidence)
+        if "citation_check" in result:  # added field only; existing fields unchanged
+            out["citation_check"] = result["citation_check"]
         if any("material" in r for r in evidence):  # hybrid: tell the user what kind of material the answer rests on
             from scripts.evidence import materials
             out["materials"] = materials(evidence)
